@@ -322,6 +322,7 @@
     <div class="row"><label>Lens</label>
       <div class="pills" id="camPills"><button class="pill" data-cam="back">Back</button><button class="pill" data-cam="front">Front</button></div>
     </div>
+    <label class="switch"><input type="checkbox" id="autoNightOn"><span class="tg"></span>🌙 Night view turns on by itself when it's dark</label>
     <label class="switch"><input type="checkbox" id="saver"><span class="tg"></span>Data saver (fewer frames)</label>
     <label class="switch"><input type="checkbox" id="mirror"><span class="tg"></span>Mirror picture</label>
     <div class="row"><button class="btn" id="snapBtn">📸 Save a photo</button></div>
@@ -474,6 +475,7 @@
     $('talkBadge').hidden = !s.talk;
     // toggles
     $('nightBtn').classList.toggle('on', !!s.night);
+    $('autoNightOn').checked = !!s.autoNight;
     $('torchBtn').classList.toggle('on', !!s.torch);
     $('torchBtn').disabled = !s.hasTorch;
     pillSelect('qualityPills', 'q', s.quality);
@@ -796,7 +798,9 @@
     const on = !$('nightBtn').classList.contains('on');
     $('nightBtn').classList.toggle('on', on);
     await post('/api/settings', { night: on ? 1 : 0 });
+    toast(on ? '🌙 Night view on' : '☀️ Night view off');
   };
+  $('autoNightOn').onchange = () => post('/api/settings', { autoNight: $('autoNightOn').checked ? 1 : 0 });
   $('torchBtn').onclick = async () => {
     const on = !$('torchBtn').classList.contains('on');
     $('torchBtn').classList.toggle('on', on);

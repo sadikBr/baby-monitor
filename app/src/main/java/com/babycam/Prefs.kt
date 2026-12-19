@@ -90,6 +90,11 @@ object Prefs {
         get() = sp.getBoolean("noiseAlerts", false)
         set(v) = sp.edit().putBoolean("noiseAlerts", v).apply()
 
+    /** Switch night view on/off automatically depending on how dark the room is. */
+    var autoNight: Boolean
+        get() = sp.getBoolean("autoNight", true)
+        set(v) = sp.edit().putBoolean("autoNight", v).apply()
+
     var volume: Int
         get() = sp.getInt("volume", 50)
         set(v) = sp.edit().putInt("volume", v.coerceIn(0, 100)).apply()
