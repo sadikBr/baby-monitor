@@ -12,7 +12,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 import kotlin.math.log10
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -35,7 +34,6 @@ class AudioHub(private val onLoud: (Double) -> Unit) {
     @Volatile private var fastAdaptUntil = 0L
     @Volatile private var running = false
     private var worker: Thread? = null
-    private var initialized = false
     private val ring = BooleanArray(RING)
     private var ringPos = 0
     private var lastAlert = 0L
@@ -95,29 +93,38 @@ class AudioHub(private val onLoud: (Double) -> Unit) {
         worker?.join(1000)
     }
 
+    // Background level = 20th percentile of the last 60 s. Crying has pauses, so it rarely
+    // fills 80 % of a minute, while steady sounds (fan, white noise) become "background" fast.
+    private val history = DoubleArray(600)
+    private var histCount = 0
+    private var histPos = 0
+    private var startedAt = 0L
+
     private fun analyze(buf: ShortArray) {
         var sum = 0.0
         for (s in buf) { val v = s.toDouble(); sum += v * v }
         val rms = sqrt(sum / buf.size)
         val db = if (rms < 1.0) -90.0 else max(-90.0, 20 * log10(rms / 32768.0))
         levelDb = db
-        if (!initialized) { bgDb = db; initialized = true }
-
         val now = System.currentTimeMillis()
-        val margin = Prefs.margin.toDouble()
-        val fast = now < fastAdaptUntil
-        val isLoud = db > bgDb + margin && db > -62.0
+        if (startedAt == 0L) startedAt = now
+        if (now < fastAdaptUntil && histCount > 0) { histCount = 0; histPos = 0 } // re-learn after a sound starts/stops
 
-        // Background noise floor: falls quickly, rises slowly (and even slower while it's loud),
-        // so steady sounds like a fan or white noise stop counting as "loud" after a while.
-        bgDb += when {
-            fast -> (db - bgDb) * 0.2
-            db < bgDb -> (db - bgDb) * 0.05
-            isLoud -> 0.01
-            else -> min(db - bgDb, 0.05)
+        // ignore the all-zero frames some phones produce while the mic starts
+        if (rms >= 1.0 || now - startedAt > 3000) {
+            history[histPos] = db
+            histPos = (histPos + 1) % history.size
+            if (histCount < history.size) histCount++
+        }
+        if (histCount > 0) {
+            val sorted = history.copyOf(histCount).apply { sort() }
+            bgDb = sorted[(histCount * 0.2).toInt().coerceAtMost(histCount - 1)]
         }
 
-        val suppressed = fast || now < suppressUntil
+        val margin = Prefs.margin.toDouble()
+        val warmingUp = now - startedAt < 5000 || histCount < 30
+        val isLoud = !warmingUp && db > bgDb + margin && db > -62.0
+        val suppressed = now < fastAdaptUntil || now < suppressUntil
         ring[ringPos] = isLoud && !suppressed
         ringPos = (ringPos + 1) % RING
         val count = ring.count { it }

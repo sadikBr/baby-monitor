@@ -177,7 +177,7 @@
 </header>
 
 <div id="stage">
-  <img id="video" alt="">
+  <img id="video" alt="" hidden>
   <div id="placeholder"><div class="moon">🌙</div><div id="phText">Connecting to the nursery…</div></div>
   <div class="ovl" id="live" hidden>LIVE</div>
   <div class="ovl" id="mood">😴 Sleeping</div>
@@ -435,7 +435,7 @@
       'Camera up ' + fmtUptime(s.uptime) + ' · ' + s.viewers + ' watching · ' + s.listeners + ' listening';
     // events
     renderEvents(s);
-    if (img.naturalWidth > 0) $('placeholder').hidden = true;
+    if (Date.now() - lastFrameAt > 8000) { $('placeholder').hidden = false; $('phText').textContent = cameraProblem(s); }
     firstStatus = false;
   }
 
@@ -486,18 +486,73 @@
   $('mirror').checked = LS.get('mirror', '0') === '1';
   $('saver').checked = LS.get('saver', '0') === '1';
 
-  function startVideo() {
-    if (document.hidden || !online) return;
-    img.src = url('/video.mjpeg', { fps: $('saver').checked ? 3 : 15, t: Date.now() });
+  // The MJPEG stream is read with fetch() and each JPEG is shown via a blob URL.
+  // This works the same in every browser and WebView, and lets us notice when frames stop.
+  let videoAbort = null, frameUrl = null, lastFrameAt = 0, retryTimer = null;
+  function indexOfCrlf2(a, from) {
+    for (let i = from; i + 3 < a.length; i++) if (a[i] === 13 && a[i + 1] === 10 && a[i + 2] === 13 && a[i + 3] === 10) return i;
+    return -1;
   }
-  function stopVideo() { img.removeAttribute('src'); img.src = ''; }
-  img.onload = () => { $('placeholder').hidden = true; };
-  img.onerror = () => {
-    if (!online || !img.getAttribute('src')) return;
-    $('placeholder').hidden = false;
-    setTimeout(startVideo, 3000);
-  };
-  setInterval(() => { if (online && !document.hidden) startVideo(); }, 20 * 60 * 1000);
+  function showFrame(jpg) {
+    const u = URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' }));
+    const old = frameUrl; frameUrl = u;
+    img.onload = () => { if (old) URL.revokeObjectURL(old); };
+    img.src = u;
+    lastFrameAt = Date.now();
+    img.hidden = false;
+    $('placeholder').hidden = true;
+  }
+  async function startVideo() {
+    stopVideo();
+    if (document.hidden || !online) return;
+    const ctl = new AbortController(); videoAbort = ctl;
+    const dec = new TextDecoder();
+    try {
+      const r = await fetch(url('/video.mjpeg', { fps: $('saver').checked ? 3 : 15, t: Date.now() }), { signal: ctl.signal, cache: 'no-store' });
+      if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+      const reader = r.body.getReader();
+      let buf = new Uint8Array(0);
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const m = new Uint8Array(buf.length + value.length); m.set(buf); m.set(value, buf.length); buf = m;
+        for (;;) {
+          const hEnd = indexOfCrlf2(buf, 0);
+          if (hEnd < 0) break;
+          const head = dec.decode(buf.subarray(0, hEnd));
+          const cl = /content-length:\s*(\d+)/i.exec(head);
+          if (!cl) { buf = buf.slice(hEnd + 4); continue; }
+          const start = hEnd + 4, len = Number(cl[1]);
+          if (buf.length < start + len) break;
+          showFrame(buf.slice(start, start + len));
+          buf = buf.slice(start + len);
+        }
+        if (buf.length > 8 * 1024 * 1024) buf = new Uint8Array(0);
+      }
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+    }
+    if (videoAbort === ctl && online && !document.hidden) { clearTimeout(retryTimer); retryTimer = setTimeout(startVideo, 2000); }
+  }
+  function stopVideo() {
+    clearTimeout(retryTimer);
+    if (videoAbort) { videoAbort.abort(); videoAbort = null; }
+  }
+  // watchdog: restart the stream if frames stop coming
+  setInterval(() => {
+    if (!online || document.hidden) return;
+    if (Date.now() - lastFrameAt > 8000) {
+      $('placeholder').hidden = false;
+      if (status) $('phText').textContent = cameraProblem(status);
+      startVideo();
+    }
+  }, 5000);
+  function cameraProblem(s) {
+    const c = s.cam || {};
+    if (s.errors && s.errors.camera) return '📷 ' + s.errors.camera;
+    if (c.frames === 0 && c.received === 0) return '📷 The camera phone isn’t getting a picture yet. Open BabyCam on it: if this lasts, check Settings → Security and privacy → Privacy → Camera access is ON, and that no other app is using the camera.';
+    return '📷 Waiting for the picture…';
+  }
 
   function layoutVideo() {
     const st = $('stage');
