@@ -64,6 +64,18 @@ class BabyBrain(ctx: Context, private val classifier: SoundClassifier?) {
     private var lastCryAlert = 0L
     private var lastWakeAlert = 0L
 
+    /** Lets the brain start a calming sound by itself (auto-soothe). */
+    interface Soother {
+        fun isPlaying(): Boolean
+        fun play(id: String, minutes: Int): Boolean
+        fun currentName(): String?
+    }
+    @Volatile var soother: Soother? = null
+    private var upsetSince = 0L      // crying or fussing since
+    private var soothingSince = 0L   // auto-soothe running since (0 = not running)
+    private var calmSince = 0L
+    private var lastSootheEnd = 0L
+
     // per-minute timeline, one char per minute (State.code), newest last
     private val timeline = StringBuilder()
     private var timelineMinute = 0L // epoch minute of the last char
@@ -185,12 +197,18 @@ class BabyBrain(ctx: Context, private val classifier: SoundClassifier?) {
             stateSince = now
         }
 
-        // alerts
+        soothe(now)
+
+        // alerts (while auto-soothing, give the sound a chance before alerting)
         if (state == State.CRYING) {
-            if (now - lastCryAlert > Prefs.cooldownSec * 1000L) {
+            val soothing = soothingSince > 0
+            val graceOver = !soothing || now - soothingSince >= Prefs.sootheGraceMin * 60_000L
+            if (graceOver && now - lastCryAlert > Prefs.cooldownSec * 1000L) {
                 lastCryAlert = now
-                Events.add("cry", "Baby is crying 😭", push = false)
-                onPush("Baby is crying 😭", "high", "baby")
+                val msg = if (soothing) "Baby is still crying after ${fmtMin(now - soothingSince)} of soothing 😭"
+                          else "Baby is crying 😭"
+                Events.add("cry", msg, push = false)
+                onPush(msg, "high", "baby")
             }
             wasAsleep = false
         }
@@ -214,6 +232,41 @@ class BabyBrain(ctx: Context, private val classifier: SoundClassifier?) {
 
         recordTimeline(now)
     }
+
+    private fun fmtMin(ms: Long): String {
+        val m = (ms / 60_000).toInt()
+        return if (m < 1) "less than a minute" else if (m == 1) "1 minute" else "$m minutes"
+    }
+
+    /** Auto-soothe: after 5 s of fussing/crying, start the chosen sound; notice when she calms down. */
+    private fun soothe(now: Long) {
+        val upset = state == State.CRYING || state == State.FUSSING
+        if (upset) { if (upsetSince == 0L) upsetSince = now; calmSince = 0L } else upsetSince = 0L
+        val s = soother ?: return
+
+        if (soothingSince > 0) {
+            if (!s.isPlaying()) {            // timer ran out or someone stopped it
+                soothingSince = 0L; lastSootheEnd = now
+                return
+            }
+            if (!upset) {
+                if (calmSince == 0L) calmSince = now
+                if (now - calmSince >= 60_000) {
+                    Events.add("soothe", "Calmed down 😌 (soothing helped after ${fmtMin(calmSince - soothingSince)})", push = false)
+                    soothingSince = 0L; lastSootheEnd = now
+                }
+            }
+            return
+        }
+        if (Prefs.autoSoothe && upset && now - upsetSince >= 5000 && now - lastSootheEnd > 60_000 && !s.isPlaying()) {
+            if (s.play(Prefs.sootheSound, Prefs.sootheMinutes)) {
+                soothingSince = now
+                Events.add("soothe", "Started soothing: ${s.currentName() ?: "sound"} 🎶", push = false)
+            }
+        }
+    }
+
+    val soothingActiveSec: Long get() = if (soothingSince == 0L) 0 else (System.currentTimeMillis() - soothingSince) / 1000
 
     private fun recordTimeline(now: Long) {
         val minute = now / 60_000

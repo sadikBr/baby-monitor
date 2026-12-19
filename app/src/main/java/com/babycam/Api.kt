@@ -42,7 +42,8 @@ class Api(private val svc: MonitorService) {
             }
             "/api/sounds" -> res.json(sounds())
             "/api/sound/play" -> {
-                val ok = svc.sounds.play(req.query["id"] ?: "", req.query["minutes"]?.toIntOrNull() ?: 30)
+                val ok = svc.sounds.play(req.query["id"] ?: "", req.query["minutes"]?.toIntOrNull() ?: 30,
+                    loop = req.query["loop"] != "0")
                 if (ok) res.json(JSONObject().put("ok", true)) else res.error(400, "Can't play that sound")
             }
             "/api/sound/stop" -> { svc.sounds.stop(); res.json(JSONObject().put("ok", true)) }
@@ -61,6 +62,12 @@ class Api(private val svc: MonitorService) {
                 res.json(JSONObject().put("ok", true))
             }
             "/api/settings" -> { settings(req.query); res.json(JSONObject().put("ok", true)) }
+            "/api/nightlight" -> {
+                if (req.query["on"] == "0") NightLight.turnOff()
+                else NightLight.turnOn(svc, req.query["color"], req.query["level"]?.toIntOrNull(),
+                    req.query["breathe"]?.let { it == "1" }, req.query["minutes"]?.toIntOrNull())
+                res.json(JSONObject().put("ok", true))
+            }
             "/api/test-alert" -> {
                 Notifier.push("BabyCam", "Test alert: notifications are working 👍", "default", "white_check_mark", force = true)
                 Events.add("info", "Test alert sent", push = false)
@@ -120,6 +127,11 @@ class Api(private val svc: MonitorService) {
                 .put("server", Prefs.ntfyServer)
                 .put("topic", Prefs.ntfyTopic))
             .put("baby", svc.brain.toJson(System.currentTimeMillis()))
+            .put("soothe", JSONObject()
+                .put("enabled", Prefs.autoSoothe).put("sound", Prefs.sootheSound)
+                .put("minutes", Prefs.sootheMinutes).put("grace", Prefs.sootheGraceMin)
+                .put("activeFor", svc.brain.soothingActiveSec))
+            .put("nightLight", NightLight.toJson(svc))
             .put("cam", JSONObject()
                 .put("roi", JSONArray(Prefs.roi.map { it.toDouble() }))
                 .put("state", c.stateText)
@@ -137,7 +149,8 @@ class Api(private val svc: MonitorService) {
         val builtin = JSONArray()
         for (b in Sounds.BUILTIN) builtin.put(JSONObject().put("id", b.id).put("name", b.name).put("emoji", b.emoji))
         val files = JSONArray()
-        for (f in svc.sounds.files()) files.put(JSONObject().put("name", f.name).put("size", f.length()))
+        for (f in svc.sounds.files()) files.put(JSONObject().put("name", f.name).put("size", f.length())
+            .put("title", SoundPlayer.displayName(f.name)).put("voice", SoundPlayer.isVoice(f.name)))
         return JSONObject().put("builtin", builtin).put("files", files)
     }
 
@@ -149,6 +162,10 @@ class Api(private val svc: MonitorService) {
         q["camera"]?.let { val front = it == "front"; if (front != Prefs.frontCamera) { Prefs.frontCamera = front; svc.camera.rebind() } }
         q["alerts"]?.let { Prefs.alertsEnabled = it == "1" }
         q["margin"]?.toIntOrNull()?.let { Prefs.margin = it }
+        q["autoSoothe"]?.let { Prefs.autoSoothe = it == "1" }
+        q["sootheSound"]?.let { if (it.isNotBlank()) Prefs.sootheSound = it }
+        q["sootheMinutes"]?.toIntOrNull()?.let { Prefs.sootheMinutes = it }
+        q["sootheGrace"]?.toIntOrNull()?.let { Prefs.sootheGraceMin = it }
         q["wakeAlerts"]?.let { Prefs.wakeAlerts = it == "1" }
         q["noiseAlerts"]?.let { Prefs.noiseAlerts = it == "1" }
         q["sleepAfter"]?.toIntOrNull()?.let { Prefs.sleepAfterMin = it }
