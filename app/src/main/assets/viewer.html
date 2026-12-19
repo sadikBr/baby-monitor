@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14123a">
+<title>BabyCam</title>
+<style>
+  :root {
+    --sky1:#0b0a2a; --sky2:#1d1653; --sky3:#3a2470;
+    --glass:rgba(255,255,255,.07); --glass2:rgba(255,255,255,.12); --line:rgba(255,255,255,.12);
+    --text:#f3f0ff; --muted:#b4aedb; --moon:#ffe08a; --peach:#ffb4a2; --mint:#8ef0c9; --lav:#c3b5ff; --pink:#ff9ecf; --bad:#ff6b8b;
+    --r:22px;
+    --font: ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand", "Varela Round", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { background:var(--sky1); }
+  body { margin:0; min-height:100vh; color:var(--text); font:15px/1.45 var(--font);
+    background: radial-gradient(1200px 600px at 80% -10%, #5b3a9a55, transparent 60%),
+                radial-gradient(900px 500px at -10% 30%, #2b5fa855, transparent 60%),
+                linear-gradient(180deg, var(--sky1), var(--sky2) 45%, var(--sky3)); background-attachment:fixed; }
+  body.dim > *:not(#stars) { filter:brightness(.3); }
+  button { font-family:inherit; cursor:pointer; }
+
+  /* twinkling stars */
+  #stars { position:fixed; inset:0; pointer-events:none; z-index:0; overflow:hidden; }
+  #stars i { position:absolute; width:2px; height:2px; border-radius:50%; background:#fff; opacity:.2; animation:tw 3s ease-in-out infinite; }
+  #stars i.big { width:3px; height:3px; box-shadow:0 0 6px #fff; }
+  @keyframes tw { 50% { opacity:1; transform:scale(1.3); } }
+  .wrap { position:relative; z-index:1; max-width:560px; margin:0 auto; padding:0 14px 30px; }
+
+  /* header */
+  header { display:flex; align-items:center; gap:10px; padding:14px 2px 10px; padding-top:max(14px,env(safe-area-inset-top)); }
+  .logo { width:40px; height:40px; border-radius:14px; display:grid; place-items:center; font-size:22px;
+    background:linear-gradient(135deg,#ffe08a,#ffb4a2); box-shadow:0 6px 20px #ffb4a255; animation:float 4s ease-in-out infinite; }
+  @keyframes float { 50% { transform:translateY(-3px) rotate(-4deg); } }
+  .title b { display:block; font-size:19px; letter-spacing:.2px; }
+  .title small { color:var(--muted); font-size:12px; display:flex; align-items:center; gap:6px; }
+  #dot { width:8px; height:8px; border-radius:50%; background:var(--bad); box-shadow:0 0 0 3px #ff6b8b33; }
+  #dot.on { background:var(--mint); box-shadow:0 0 0 3px #8ef0c933; animation:pulse 2s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 6px #8ef0c911; } }
+  .chips { margin-left:auto; display:flex; gap:6px; align-items:center; }
+  .chip { background:var(--glass); border:1px solid var(--line); border-radius:999px; padding:6px 10px; font-size:12px; color:var(--text); white-space:nowrap; }
+  #phone.warn { background:#ff6b8b33; border-color:#ff6b8b88; }
+  .iconbtn { width:36px; height:36px; border-radius:12px; border:1px solid var(--line); background:var(--glass); color:var(--text); font-size:17px; }
+
+  /* video card */
+  #stage { position:relative; overflow:hidden; border-radius:26px; background:#06051a; height:56vw; max-height:68vh;
+    box-shadow:0 20px 50px #0008, inset 0 0 0 1px var(--line); touch-action:manipulation; }
+  #video { position:absolute; left:50%; top:50%; object-fit:contain; transform:translate(-50%,-50%); }
+  #placeholder { position:absolute; inset:0; display:flex; flex-direction:column; gap:10px; align-items:center; justify-content:center; color:var(--muted); text-align:center; padding:24px; }
+  #placeholder .moon { font-size:54px; animation:float 3s ease-in-out infinite; }
+  .ovl { position:absolute; z-index:2; }
+  #live { top:12px; left:12px; background:#0008; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border-radius:999px; padding:5px 10px 5px 8px; font-size:12px; font-weight:700; display:flex; align-items:center; gap:6px; letter-spacing:.5px; }
+  #live::before { content:""; width:8px; height:8px; border-radius:50%; background:#ff5577; animation:blink 1.4s infinite; }
+  @keyframes blink { 50% { opacity:.25; } }
+  #mood { top:12px; right:12px; background:#0008; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border-radius:999px; padding:5px 12px; font-size:13px; font-weight:600; transition:background .4s; }
+  #mood.stir { background:#ffb02088; }
+  #mood.cry { background:#ff3d6bcc; animation:wiggle .5s ease-in-out infinite; }
+  @keyframes wiggle { 25% { transform:rotate(-3deg); } 75% { transform:rotate(3deg); } }
+  #talkBadge { top:50px; right:12px; background:var(--moon); color:#2a1f00; border-radius:999px; padding:4px 10px; font-size:12px; font-weight:800; }
+  #banner { left:12px; right:12px; top:12px; background:linear-gradient(135deg,#ff6b8b,#ff9ecf); color:#fff; font-weight:700; padding:12px 14px; border-radius:16px; text-align:center; z-index:4; box-shadow:0 10px 30px #ff6b8b66; animation:pop .35s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform:scale(.7); opacity:0; } }
+  #eq { left:12px; right:12px; bottom:12px; height:34px; display:flex; align-items:flex-end; gap:3px; padding:6px 10px; border-radius:14px; background:#0007; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  #eq i { flex:1; min-height:3px; border-radius:3px; background:linear-gradient(180deg,var(--lav),var(--mint)); transition:height .35s ease; height:3px; }
+  #eq.loud i { background:linear-gradient(180deg,#ff9ecf,#ff6b8b); }
+
+  /* control buttons */
+  .controls { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:16px 0 6px; }
+  .ctl { border:0; background:none; color:var(--text); display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12px; font-weight:600; user-select:none; -webkit-user-select:none; touch-action:none; padding:0; }
+  .ctl .orb { width:56px; height:56px; border-radius:50%; display:grid; place-items:center; font-size:24px; background:var(--glass2); border:1px solid var(--line);
+    box-shadow:0 8px 20px #0005, inset 0 1px 0 #ffffff22; transition:transform .15s, background .3s, box-shadow .3s; }
+  .ctl:active .orb { transform:scale(.9); }
+  .ctl.on .orb { background:linear-gradient(135deg,var(--moon),var(--peach)); box-shadow:0 8px 24px #ffcf8a66; }
+  #listenBtn.on .orb { background:linear-gradient(135deg,var(--mint),#5fd0ff); box-shadow:0 8px 24px #5fd0ff66; }
+  #talkBtn .orb { width:64px; height:64px; margin-top:-4px; background:linear-gradient(135deg,var(--pink),var(--lav)); font-size:28px; box-shadow:0 10px 28px #ff9ecf55; }
+  #talkBtn.on .orb { transform:scale(1.12); animation:ring 1s infinite; }
+  @keyframes ring { 0% { box-shadow:0 0 0 0 #ff9ecfaa; } 100% { box-shadow:0 0 0 22px #ff9ecf00; } }
+  .ctl:disabled { opacity:.35; }
+
+  /* tabs */
+  .tabs { display:flex; gap:6px; background:var(--glass); border:1px solid var(--line); border-radius:999px; padding:5px; margin:18px 0 12px; position:sticky; top:6px; z-index:4; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+  .tab { flex:1; border:0; background:none; color:var(--muted); border-radius:999px; padding:10px 4px; font-size:14px; font-weight:700; transition:all .25s; }
+  .tab.on { background:linear-gradient(135deg,#ffffff26,#ffffff10); color:var(--text); box-shadow:0 4px 14px #0004, inset 0 1px 0 #ffffff22; }
+  .panel { display:none; animation:fade .3s ease; }
+  .panel.on { display:block; }
+  @keyframes fade { from { opacity:0; transform:translateY(6px); } }
+
+  .card { background:var(--glass); border:1px solid var(--line); border-radius:var(--r); padding:16px; margin-bottom:12px; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  h2 { font-size:17px; margin:0 0 12px; display:flex; align-items:center; gap:8px; }
+  h3 { font-size:13px; margin:16px 0 8px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.8px; }
+  .hint { color:var(--muted); font-size:13px; margin:8px 0; }
+  code { background:#0006; border:1px solid var(--line); border-radius:8px; padding:2px 7px; font-size:13px; word-break:break-all; color:var(--moon); }
+
+  /* now playing */
+  #nowCard { display:flex; align-items:center; gap:12px; background:linear-gradient(135deg,#ffe08a22,#ff9ecf22); border-color:#ffe08a55; }
+  #nowCard .disc { width:46px; height:46px; border-radius:50%; display:grid; place-items:center; font-size:22px; background:linear-gradient(135deg,var(--moon),var(--pink)); animation:spin 6s linear infinite; flex:none; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #nowCard .t { flex:1; min-width:0; }
+  #nowCard .t b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #nowCard .t small { color:var(--muted); }
+
+  /* sound tiles */
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; }
+  .snd { position:relative; border:0; border-radius:20px; padding:16px 8px 12px; color:#1b1440; font-size:13px; font-weight:800; text-align:center; overflow:hidden;
+    box-shadow:0 8px 18px #0004, inset 0 1px 0 #ffffff66; transition:transform .15s; }
+  .snd:active { transform:scale(.94); }
+  .snd .e { display:block; font-size:30px; margin-bottom:6px; filter:drop-shadow(0 3px 4px #0003); }
+  .snd.on { outline:3px solid #fff; outline-offset:2px; }
+  .snd.on .e { animation:bounce .9s ease-in-out infinite; }
+  @keyframes bounce { 50% { transform:translateY(-6px) scale(1.08); } }
+  .snd.on::after { content:"♪"; position:absolute; top:6px; right:10px; font-size:16px; animation:note 1.6s ease-in-out infinite; }
+  @keyframes note { 0% { opacity:0; transform:translateY(6px); } 50% { opacity:1; } 100% { opacity:0; transform:translateY(-10px); } }
+
+  .file { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+  .file:last-child { border-bottom:0; }
+  .file .n { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .file.on .n { color:var(--moon); }
+  .round { width:38px; height:38px; border-radius:50%; border:1px solid var(--line); background:var(--glass2); color:var(--text); font-size:15px; flex:none; }
+  .file.on .round.play { background:linear-gradient(135deg,var(--moon),var(--peach)); color:#2a1f00; }
+
+  .row { display:flex; align-items:center; gap:12px; margin-top:12px; flex-wrap:wrap; }
+  .row > label:first-child { min-width:86px; color:var(--muted); font-weight:600; }
+  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; height:8px; border-radius:8px; background:linear-gradient(90deg,var(--lav),var(--pink)); outline:none; min-width:120px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; border-radius:50%; background:#fff; box-shadow:0 3px 10px #0006; border:4px solid var(--moon); }
+  input[type=range]::-moz-range-thumb { width:22px; height:22px; border-radius:50%; background:#fff; border:4px solid var(--moon); }
+  .val { min-width:54px; text-align:right; font-weight:700; color:var(--moon); }
+  .pills { display:flex; gap:6px; flex-wrap:wrap; flex:1; }
+  .pill { border:1px solid var(--line); background:var(--glass); color:var(--text); border-radius:999px; padding:8px 12px; font-size:13px; font-weight:700; }
+  .pill.on { background:linear-gradient(135deg,var(--lav),var(--pink)); color:#1b1440; border-color:transparent; }
+  select, input[type=text], input[type=tel] { background:#0006; color:var(--text); border:1px solid var(--line); border-radius:14px; padding:11px 12px; font-size:15px; font-family:inherit; }
+  .btn { border:1px solid var(--line); background:var(--glass2); color:var(--text); border-radius:16px; padding:11px 14px; font-size:14px; font-weight:700; }
+  .btn.primary { background:linear-gradient(135deg,var(--moon),var(--peach)); color:#2a1f00; border-color:transparent; box-shadow:0 8px 20px #ffcf8a44; }
+  .btn.ghost { background:none; }
+
+  /* switches */
+  .switch { display:flex; align-items:center; gap:12px; margin-top:12px; font-weight:600; }
+  .switch input { display:none; }
+  .switch .tg { width:48px; height:28px; border-radius:999px; background:#ffffff22; position:relative; transition:background .25s; flex:none; }
+  .switch .tg::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:transform .25s cubic-bezier(.3,1.5,.5,1); box-shadow:0 2px 6px #0005; }
+  .switch input:checked + .tg { background:linear-gradient(135deg,var(--mint),#5fd0ff); }
+  .switch input:checked + .tg::after { transform:translateX(20px); }
+
+  ul#events { list-style:none; padding:0; margin:0; max-height:260px; overflow:auto; }
+  #events li { display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  #events li:last-child { border-bottom:0; }
+  #events li .ic { width:30px; height:30px; border-radius:10px; display:grid; place-items:center; background:var(--glass2); flex:none; }
+  #events li.noise .ic { background:#ff9ecf33; }
+  #events li.power .ic { background:#ff6b8b33; }
+  #events li time { display:block; color:var(--muted); font-size:12px; }
+
+  .progress { height:8px; background:#0006; border-radius:8px; overflow:hidden; margin-top:8px; }
+  .progress div { height:100%; background:linear-gradient(90deg,var(--mint),var(--moon)); width:0; transition:width .2s; }
+
+  #overlay { position:fixed; inset:0; background:#05041acc; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; z-index:20; padding:20px; }
+  #overlay .box { background:linear-gradient(180deg,#2a2163,#1b1547); border:1px solid var(--line); border-radius:28px; padding:24px 20px; width:100%; max-width:390px; box-shadow:0 30px 60px #000a; animation:pop .4s cubic-bezier(.2,1.5,.4,1); }
+  #overlay .big { font-size:52px; text-align:center; animation:float 3s ease-in-out infinite; }
+  #overlay h2 { justify-content:center; font-size:21px; margin-top:4px; }
+  #overlay label { color:var(--muted); font-size:13px; font-weight:700; }
+  #overlay input { width:100%; margin:6px 0 14px; }
+  #toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px); background:#fff; color:#1b1440; font-weight:700; padding:12px 18px; border-radius:999px; font-size:14px; opacity:0; transition:all .3s cubic-bezier(.2,1.4,.4,1); pointer-events:none; z-index:30; max-width:90vw; text-align:center; box-shadow:0 10px 30px #0008; }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  [hidden] { display:none !important; }
+  footer { color:var(--muted); font-size:12px; text-align:center; padding:10px 0 20px; opacity:.8; }
+</style>
+</head>
+<body>
+<div id="stars"></div>
+<div class="wrap">
+<header>
+  <div class="logo">🌙</div>
+  <div class="title"><b>BabyCam</b><small><span id="dot"></span><span id="connText">connecting…</span></small></div>
+  <div class="chips">
+    <span class="chip" id="phone">🔋 --</span>
+    <button class="iconbtn" id="dimBtn" title="Dim the screen">🌘</button>
+  </div>
+</header>
+
+<div id="stage">
+  <img id="video" alt="">
+  <div id="placeholder"><div class="moon">🌙</div><div id="phText">Connecting to the nursery…</div></div>
+  <div class="ovl" id="live" hidden>LIVE</div>
+  <div class="ovl" id="mood">😴 Sleeping</div>
+  <div class="ovl" id="talkBadge" hidden>🎙️ You're talking</div>
+  <div class="ovl" id="banner" hidden></div>
+  <div class="ovl" id="eq"></div>
+</div>
+
+<div class="controls">
+  <button class="ctl" id="listenBtn"><span class="orb">🔈</span>Listen</button>
+  <button class="ctl" id="nightBtn"><span class="orb">🌙</span>Night</button>
+  <button class="ctl" id="talkBtn"><span class="orb">🎙️</span>Hold to talk</button>
+  <button class="ctl" id="torchBtn"><span class="orb">💡</span>Light</button>
+  <button class="ctl" id="rotateBtn"><span class="orb">🔄</span>Rotate</button>
+</div>
+
+<div class="tabs">
+  <button class="tab on" data-tab="sounds">🎶 Sounds</button>
+  <button class="tab" data-tab="alerts">🔔 Alerts</button>
+  <button class="tab" data-tab="settings">⚙️ Settings</button>
+</div>
+
+<div class="panel on" id="panel-sounds">
+  <div class="card" id="nowCard" hidden>
+    <div class="disc">🎵</div>
+    <div class="t"><b id="nowName"></b><small id="nowLeft"></small></div>
+    <button class="btn" id="stopSound">⏹ Stop</button>
+  </div>
+  <div class="card">
+    <h2>✨ Soothing sounds</h2>
+    <div id="soundGrid" class="grid"></div>
+    <div class="row"><label for="vol">🔊 Volume</label><input type="range" id="vol" min="0" max="100" value="50"><span class="val" id="volVal">50</span></div>
+    <div class="row"><label>⏰ Sleep timer</label>
+      <div class="pills" id="timerPills">
+        <button class="pill" data-min="15">15m</button><button class="pill on" data-min="30">30m</button>
+        <button class="pill" data-min="60">1h</button><button class="pill" data-min="120">2h</button><button class="pill" data-min="0">∞</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>🎧 Your music</h2>
+    <div id="fileList"><p class="hint">Add lullabies or songs from your phone. They're saved on the camera phone.</p></div>
+    <div class="row"><button class="btn primary" id="uploadBtn">⬆ Add music</button>
+      <input type="file" id="fileIn" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.opus" hidden></div>
+    <div id="uploadBox" hidden><div class="hint" id="uploadMsg"></div><div class="progress"><div id="uploadBar"></div></div></div>
+  </div>
+</div>
+
+<div class="panel" id="panel-alerts">
+  <div class="card">
+    <h2>👶 Cry alerts</h2>
+    <label class="switch"><input type="checkbox" id="alertsOn"><span class="tg"></span>Send alerts to my phone</label>
+    <div class="row"><label for="sens">Sensitivity</label><input type="range" id="sens" min="6" max="32" step="1"><span class="val" id="sensVal"></span></div>
+    <label class="switch"><input type="checkbox" id="beepOn"><span class="tg"></span>Beep on this screen too</label>
+    <p class="hint" style="margin-top:14px">Alerts arrive through the free <b>ntfy</b> app (Android &amp; iPhone). Tap <b>+</b> in ntfy and subscribe to:<br><code id="topic">…</code><span id="topicServer"></span></p>
+    <div class="row"><button class="btn" id="testAlert">🔔 Send test alert</button></div>
+  </div>
+  <div class="card">
+    <h2>🕒 Recent activity</h2>
+    <ul id="events"></ul>
+  </div>
+</div>
+
+<div class="panel" id="panel-settings">
+  <div class="card">
+    <h2>📷 Camera</h2>
+    <div class="row"><label>Picture</label>
+      <div class="pills" id="qualityPills"><button class="pill" data-q="low">Low</button><button class="pill" data-q="medium">Medium</button><button class="pill" data-q="high">High</button></div>
+    </div>
+    <div class="row"><label>Lens</label>
+      <div class="pills" id="camPills"><button class="pill" data-cam="back">Back</button><button class="pill" data-cam="front">Front</button></div>
+    </div>
+    <label class="switch"><input type="checkbox" id="saver"><span class="tg"></span>Data saver (fewer frames)</label>
+    <label class="switch"><input type="checkbox" id="mirror"><span class="tg"></span>Mirror picture</label>
+    <div class="row"><button class="btn" id="snapBtn">📸 Save a photo</button></div>
+  </div>
+  <div class="card">
+    <h2>🔗 Connection</h2>
+    <p class="hint" id="connInfo"></p>
+    <div class="row"><button class="btn" id="setupBtn">Change camera address / PIN</button></div>
+    <p class="hint" id="talkHint" hidden>🎙️ “Hold to talk” needs the <b>BabyCam Viewer</b> app on Android (browsers only allow the microphone on secure pages). Everything else works here.</p>
+  </div>
+</div>
+<footer id="footer"></footer>
+</div>
+
+<div id="overlay" hidden>
+  <div class="box">
+    <div class="big">👶</div>
+    <h2>Connect to the nursery</h2>
+    <p class="hint" id="setupMsg" style="text-align:center">Enter the details shown on the camera phone.</p>
+    <div id="addrWrap"><label for="addrIn">Camera address</label>
+      <input type="text" id="addrIn" placeholder="100.x.y.z" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    <label for="pinIn">PIN</label>
+    <input type="tel" id="pinIn" placeholder="8-digit PIN" autocomplete="off">
+    <div class="row"><button class="btn primary" id="saveSetup" style="flex:1">Connect ✨</button><button class="btn ghost" id="cancelSetup">Cancel</button></div>
+  </div>
+</div>
+<div id="toast"></div>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const APP = location.hostname === 'appassets.androidplatform.net' || location.protocol === 'file:';
+  const LS = {
+    get: (k, d) => { try { const v = localStorage.getItem('bc_' + k); return v === null ? d : v; } catch (e) { return d; } },
+    set: (k, v) => { try { localStorage.setItem('bc_' + k, v); } catch (e) {} },
+  };
+
+  // ---------- connection config ----------
+  const qs = new URLSearchParams(location.search);
+  const cfg = { base: APP ? LS.get('base', '') : location.origin, pin: qs.get('k') || LS.get('pin', '') };
+  if (qs.get('k')) { LS.set('pin', cfg.pin); history.replaceState(null, '', location.pathname); }
+
+  function normalizeBase(s) {
+    s = (s || '').trim();
+    if (!s) return '';
+    if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+    const u = new URL(s);
+    if (!u.port && u.protocol === 'http:') u.port = '8080';
+    return u.origin;
+  }
+  function url(path, params) {
+    const u = new URL(cfg.base + path);
+    u.searchParams.set('k', cfg.pin);
+    if (params) for (const k in params) u.searchParams.set(k, params[k]);
+    return u.toString();
+  }
+  async function post(path, params, body) {
+    try {
+      const r = await fetch(url(path, params), { method: 'POST', body: body || null });
+      if (r.status === 401) { showSetup('Wrong PIN. Check the camera phone.'); return null; }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) toast(j.error || ('Error ' + r.status));
+      return j;
+    } catch (e) { toast('Camera not reachable'); return null; }
+  }
+
+  // ---------- ui helpers ----------
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ---------- setup dialog ----------
+  function showSetup(msg) {
+    if (!$('overlay').hidden) return;
+    $('setupMsg').textContent = msg || 'Enter the details shown on the camera phone.';
+    $('addrWrap').hidden = !APP;
+    $('addrIn').value = cfg.base;
+    $('pinIn').value = cfg.pin;
+    $('cancelSetup').hidden = !cfg.pin;
+    $('overlay').hidden = false;
+  }
+  $('saveSetup').onclick = () => {
+    if (APP) {
+      let b;
+      try { b = normalizeBase($('addrIn').value); } catch (e) { b = ''; }
+      if (!b) { toast('Enter the camera address'); return; }
+      cfg.base = b; LS.set('base', b);
+    }
+    cfg.pin = $('pinIn').value.trim(); LS.set('pin', cfg.pin);
+    $('overlay').hidden = true;
+    online = false; poll(true); loadSounds();
+  };
+  $('cancelSetup').onclick = () => { $('overlay').hidden = true; };
+  $('setupBtn').onclick = () => showSetup();
+
+  // ---------- status polling ----------
+  let online = false, status = null, pollTimer = null;
+  let lastEventT = Number(LS.get('lastEvent', '0'));
+  let firstStatus = true;
+
+  function setOnline(on) {
+    $('dot').classList.toggle('on', on);
+    $('connText').textContent = on ? 'Connected to the nursery' : 'Offline';
+    $('live').hidden = !on;
+    if (on && !online) { online = true; startVideo(); }
+    if (!on) {
+      online = false;
+      $('phone').textContent = '📴 offline';
+      $('mood').textContent = '💤 Offline'; $('mood').className = 'ovl';
+      $('placeholder').hidden = false;
+      $('phText').textContent = cfg.base ? 'Can’t reach the camera. Is it switched on, and is Tailscale connected on both phones?' : 'Tap Settings → Connection to connect.';
+    }
+  }
+
+  async function poll(immediate) {
+    clearTimeout(pollTimer);
+    if (!cfg.base || !cfg.pin) { setOnline(false); showSetup(); return; }
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), 6000);
+      const r = await fetch(url('/api/status'), { cache: 'no-store', signal: ctl.signal });
+      clearTimeout(to);
+      if (r.status === 401 || r.status === 429) {
+        setOnline(false);
+        showSetup(r.status === 429 ? 'Too many wrong PINs. Wait 10 minutes and try again.' : 'Wrong PIN. Check the camera phone.');
+      } else {
+        const s = await r.json();
+        setOnline(true);
+        render(s);
+      }
+    } catch (e) { setOnline(false); }
+    pollTimer = setTimeout(poll, document.hidden ? 5000 : 1500);
+  }
+
+  function render(s) {
+    status = s;
+    // phone info
+    const b = s.battery || {};
+    const ph = $('phone');
+    ph.textContent = (b.plugged ? '⚡' : '🔋') + (b.pct >= 0 ? b.pct + '%' : '') + ' · ' + (b.temp || 0).toFixed(0) + '°C';
+    ph.title = b.plugged ? 'Camera phone is charging' : 'Camera phone is NOT plugged in';
+    ph.classList.toggle('warn', !b.plugged || b.temp >= 42);
+    // equalizer + mood
+    pushLevel(clamp((s.db + 80) / 60, 0, 1), !!s.loud);
+    const rel = s.db - s.bg;
+    const mood = $('mood');
+    if (s.loud) { mood.textContent = '😢 Crying'; mood.className = 'ovl cry'; }
+    else if (rel > s.margin * 0.55) { mood.textContent = '🙂 Stirring'; mood.className = 'ovl stir'; }
+    else { mood.textContent = '😴 Sleeping soundly'; mood.className = 'ovl'; }
+    $('talkBadge').hidden = !s.talk;
+    // toggles
+    $('nightBtn').classList.toggle('on', !!s.night);
+    $('torchBtn').classList.toggle('on', !!s.torch);
+    $('torchBtn').disabled = !s.hasTorch;
+    pillSelect('qualityPills', 'q', s.quality);
+    pillSelect('camPills', 'cam', s.camera);
+    $('connInfo').innerHTML = 'Camera: <code>' + esc(cfg.base) + '</code>';
+    // rotation from the camera sensor
+    if (s.rotation !== camRotation) { camRotation = s.rotation; layoutVideo(); }
+    // sound
+    const snd = s.sound || {};
+    currentSound = snd.id;
+    $('nowCard').hidden = !snd.id;
+    if (snd.id) {
+      $('nowName').textContent = snd.name;
+      $('nowLeft').textContent = snd.remaining > 0 ? 'Fades out in ' + Math.ceil(snd.remaining / 60) + ' min' : 'Playing until you stop it';
+    }
+    document.querySelectorAll('[data-sound]').forEach(el => el.classList.toggle('on', el.dataset.sound === snd.id));
+    if (Date.now() - volTouched > 4000) { $('vol').value = snd.volume; $('volVal').textContent = snd.volume; }
+    // alerts
+    const al = s.alerts || {};
+    if (document.activeElement !== $('alertsOn')) $('alertsOn').checked = !!al.enabled;
+    if (Date.now() - sensTouched > 4000) { $('sens').value = 38 - s.margin; sensLabel(); }
+    $('topic').textContent = al.topic || '';
+    $('topicServer').innerHTML = al.server && al.server !== 'https://ntfy.sh' ? ' on server <code>' + esc(al.server) + '</code>' : '';
+    // errors
+    const errs = [s.errors && s.errors.camera, s.errors && s.errors.mic].filter(Boolean);
+    $('footer').textContent = (errs.length ? '⚠️ ' + errs.join(' · ') + ' · ' : '') +
+      'Camera up ' + fmtUptime(s.uptime) + ' · ' + s.viewers + ' watching · ' + s.listeners + ' listening';
+    // events
+    renderEvents(s);
+    if (img.naturalWidth > 0) $('placeholder').hidden = true;
+    firstStatus = false;
+  }
+
+  function fmtUptime(sec) {
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+    return h ? h + 'h ' + m + 'm' : m + 'm';
+  }
+
+  function renderEvents(s) {
+    const skew = Date.now() - s.serverTime;
+    const evs = s.events || [];
+    $('events').innerHTML = evs.length ? evs.map(e => {
+      const d = new Date(e.t + skew);
+      const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const ic = { noise: '👶', power: '🔌', info: '✨' }[e.type] || '•';
+      return '<li class="' + esc(e.type) + '"><span class="ic">' + ic + '</span><div>' + esc(e.text) + '<time>' + time + '</time></div></li>';
+    }).join('') : '<li><span class="ic">🌙</span><div>All quiet so far.</div></li>';
+    const fresh = evs.filter(e => e.t > lastEventT && (e.type === 'noise' || e.type === 'power'));
+    if (evs.length) { lastEventT = Math.max(lastEventT, evs[0].t); LS.set('lastEvent', String(lastEventT)); }
+    if (fresh.length && !(firstStatus && s.serverTime - fresh[0].t > 60000)) {
+      showBanner(fresh[0].type === 'noise' ? '👶 Your little one is awake!' : '⚠️ ' + fresh[0].text);
+    }
+  }
+
+  let bannerTimer;
+  function showBanner(text) {
+    $('banner').textContent = text; $('banner').hidden = false;
+    clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { $('banner').hidden = true; }, 15000);
+    try { if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate([300, 150, 300]); } catch (e) {}
+    if ($('beepOn').checked && !listening) beep();
+  }
+  $('banner').onclick = () => { $('banner').hidden = true; };
+
+  function beep() {
+    try {
+      const c = getAudioCtx(); const o = c.createOscillator(); const g = c.createGain();
+      o.frequency.value = 880; g.gain.setValueAtTime(0.0001, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.3, c.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.6);
+      o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.65);
+    } catch (e) {}
+  }
+
+  // ---------- video ----------
+  const img = $('video');
+  let camRotation = 0;
+  let userRotation = Number(LS.get('rot', '0'));
+  $('mirror').checked = LS.get('mirror', '0') === '1';
+  $('saver').checked = LS.get('saver', '0') === '1';
+
+  function startVideo() {
+    if (document.hidden || !online) return;
+    img.src = url('/video.mjpeg', { fps: $('saver').checked ? 3 : 15, t: Date.now() });
+  }
+  function stopVideo() { img.removeAttribute('src'); img.src = ''; }
+  img.onload = () => { $('placeholder').hidden = true; };
+  img.onerror = () => {
+    if (!online || !img.getAttribute('src')) return;
+    $('placeholder').hidden = false;
+    setTimeout(startVideo, 3000);
+  };
+  setInterval(() => { if (online && !document.hidden) startVideo(); }, 20 * 60 * 1000);
+
+  function layoutVideo() {
+    const st = $('stage');
+    const rot = ((camRotation + userRotation) % 360 + 360) % 360;
+    const W = st.clientWidth;
+    const portrait = rot % 180 !== 0;
+    const fs = document.fullscreenElement === st;
+    if (!fs) st.style.height = Math.round(Math.min(portrait ? W * 4 / 3 : W * 3 / 4, window.innerHeight * 0.68)) + 'px';
+    const H = st.clientHeight;
+    img.style.width = (portrait ? H : W) + 'px';
+    img.style.height = (portrait ? W : H) + 'px';
+    img.style.transform = 'translate(-50%,-50%) rotate(' + rot + 'deg)' + ($('mirror').checked ? ' scaleX(-1)' : '');
+  }
+  window.addEventListener('resize', layoutVideo);
+  document.addEventListener('fullscreenchange', () => setTimeout(layoutVideo, 50));
+  $('rotateBtn').onclick = () => { userRotation = (userRotation + 90) % 360; LS.set('rot', String(userRotation)); layoutVideo(); };
+  $('mirror').onchange = () => { LS.set('mirror', $('mirror').checked ? '1' : '0'); layoutVideo(); };
+  $('saver').onchange = () => { LS.set('saver', $('saver').checked ? '1' : '0'); startVideo(); };
+  $('stage').ondblclick = () => {
+    const st = $('stage');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (st.requestFullscreen) st.requestFullscreen().catch(() => {});
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopVideo(); else { startVideo(); poll(); }
+  });
+  $('snapBtn').onclick = () => {
+    const a = document.createElement('a');
+    a.href = url('/snapshot.jpg', { t: Date.now() });
+    a.download = 'babycam-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.jpg';
+    a.target = '_blank'; a.click();
+  };
+
+  // ---------- listen (live audio) ----------
+  let audioCtx = null, listening = false, listenAbort = null, listenGain = null, nextTime = 0, wakeLock = null;
+  function getAudioCtx() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  async function listenLoop() {
+    const ctx = getAudioCtx();
+    if (!listenGain) { listenGain = ctx.createGain(); listenGain.gain.value = 1.6; listenGain.connect(ctx.destination); }
+    while (listening) {
+      listenAbort = new AbortController();
+      try {
+        const r = await fetch(url('/audio', { t: Date.now() }), { signal: listenAbort.signal, cache: 'no-store' });
+        if (!r.ok || !r.body) throw new Error('audio ' + r.status);
+        const reader = r.body.getReader();
+        let carry = null, pending = [], pendingLen = 0;
+        nextTime = 0;
+        while (listening) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          let bytes = value;
+          if (carry) { const m = new Uint8Array(carry.length + bytes.length); m.set(carry); m.set(bytes, carry.length); bytes = m; carry = null; }
+          if (bytes.length % 2) { carry = bytes.slice(bytes.length - 1); bytes = bytes.slice(0, bytes.length - 1); }
+          const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          const f = new Float32Array(bytes.length / 2);
+          for (let i = 0; i < f.length; i++) f[i] = dv.getInt16(i * 2, true) / 32768;
+          pending.push(f); pendingLen += f.length;
+          if (pendingLen >= 1600) {
+            const all = new Float32Array(pendingLen); let o = 0;
+            for (const p of pending) { all.set(p, o); o += p.length; }
+            pending = []; pendingLen = 0;
+            schedule(ctx, all);
+          }
+        }
+      } catch (e) {
+        if (!listening) break;
+      }
+      if (listening) await new Promise(res => setTimeout(res, 2000));
+    }
+  }
+
+  function schedule(ctx, samples) {
+    const buf = ctx.createBuffer(1, samples.length, 16000);
+    if (buf.copyToChannel) buf.copyToChannel(samples, 0); else buf.getChannelData(0).set(samples);
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.connect(listenGain);
+    const now = ctx.currentTime;
+    if (nextTime < now + 0.05 || nextTime > now + 1.5) nextTime = now + 0.3;
+    src.start(nextTime);
+    nextTime += buf.duration;
+  }
+
+  async function setListening(on) {
+    listening = on;
+    $('listenBtn').classList.toggle('on', on);
+    $('listenBtn').querySelector('.orb').textContent = on ? '🔊' : '🔈';
+    if (on) {
+      listenLoop();
+      try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    } else {
+      if (listenAbort) listenAbort.abort();
+      if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    }
+  }
+  $('listenBtn').onclick = () => setListening(!listening);
+
+  // ---------- talk ----------
+  let talkStream = null, talkCtx = null, talking = false, talkQueue = [], talkSending = false;
+  const canTalk = window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+  if (!canTalk) { $('talkBtn').disabled = true; $('talkHint').hidden = false; }
+
+  async function ensureMic() {
+    if (talkStream) return true;
+    try {
+      talkStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) { toast('Microphone permission denied'); return false; }
+    talkCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = talkCtx.createMediaStreamSource(talkStream);
+    const proc = talkCtx.createScriptProcessor(4096, 1, 1);
+    const ratio = talkCtx.sampleRate / 16000;
+    proc.onaudioprocess = e => {
+      if (!talking) return;
+      const input = e.inputBuffer.getChannelData(0);
+      const n = Math.floor(input.length / ratio);
+      const out = new Int16Array(n);
+      for (let i = 0; i < n; i++) {
+        const a = Math.floor(i * ratio), b = Math.min(input.length, Math.floor((i + 1) * ratio));
+        let sum = 0; for (let j = a; j < b; j++) sum += input[j];
+        const v = clamp((sum / Math.max(1, b - a)) * 1.5, -1, 1);
+        out[i] = v < 0 ? v * 32768 : v * 32767;
+      }
+      talkQueue.push(out);
+      sendTalk();
+    };
+    src.connect(proc); proc.connect(talkCtx.destination);
+    return true;
+  }
+
+  async function sendTalk() {
+    if (talkSending || !talkQueue.length) return;
+    talkSending = true;
+    const total = talkQueue.reduce((s, a) => s + a.length, 0);
+    const all = new Int16Array(total); let o = 0;
+    for (const a of talkQueue) { all.set(a, o); o += a.length; }
+    talkQueue = [];
+    try { await fetch(url('/api/talk'), { method: 'POST', body: all.buffer }); } catch (e) {}
+    talkSending = false;
+    if (talkQueue.length) sendTalk();
+  }
+
+  async function talkStart(ev) {
+    ev.preventDefault();
+    if (!canTalk || talking) return;
+    if (!(await ensureMic())) return;
+    if (talkCtx.state === 'suspended') talkCtx.resume();
+    talking = true;
+    $('talkBtn').classList.add('on');
+    if (listenGain) listenGain.gain.value = 0; // avoid hearing yourself
+  }
+  function talkStop() {
+    if (!talking) return;
+    talking = false;
+    $('talkBtn').classList.remove('on');
+    if (listenGain) setTimeout(() => { if (!talking) listenGain.gain.value = 1.6; }, 600);
+  }
+  const tb = $('talkBtn');
+  tb.addEventListener('pointerdown', talkStart);
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => tb.addEventListener(t, talkStop));
+  tb.addEventListener('contextmenu', e => e.preventDefault());
+
+  // ---------- night / torch ----------
+  $('nightBtn').onclick = async () => {
+    const on = !$('nightBtn').classList.contains('on');
+    $('nightBtn').classList.toggle('on', on);
+    await post('/api/settings', { night: on ? 1 : 0 });
+  };
+  $('torchBtn').onclick = async () => {
+    const on = !$('torchBtn').classList.contains('on');
+    $('torchBtn').classList.toggle('on', on);
+    await post('/api/settings', { torch: on ? 1 : 0 });
+  };
+  function pillSelect(groupId, key, value) {
+    $(groupId).querySelectorAll('.pill').forEach(p => p.classList.toggle('on', p.dataset[key] === String(value)));
+  }
+  $('qualityPills').querySelectorAll('.pill').forEach(p => p.onclick = () => {
+    pillSelect('qualityPills', 'q', p.dataset.q);
+    post('/api/settings', { quality: p.dataset.q }).then(() => setTimeout(startVideo, 1500));
+  });
+  $('camPills').querySelectorAll('.pill').forEach(p => p.onclick = () => {
+    pillSelect('camPills', 'cam', p.dataset.cam);
+    post('/api/settings', { camera: p.dataset.cam }).then(() => setTimeout(startVideo, 1500));
+  });
+  let timerMinutes = Number(LS.get('timer', '30'));
+  pillSelect('timerPills', 'min', timerMinutes);
+  $('timerPills').querySelectorAll('.pill').forEach(p => p.onclick = () => {
+    timerMinutes = Number(p.dataset.min); LS.set('timer', String(timerMinutes)); pillSelect('timerPills', 'min', timerMinutes);
+  });
+
+  // ---------- sounds ----------
+  let currentSound = null, volTouched = 0, sensTouched = 0;
+  async function loadSounds() {
+    if (!cfg.base || !cfg.pin) return;
+    try {
+      const r = await fetch(url('/api/sounds'), { cache: 'no-store' });
+      if (!r.ok) return;
+      const j = await r.json();
+      const colors = ['#c3b5ff,#9ec5ff', '#ffc2d9,#ff9ecf', '#ffd9a8,#ffb47a', '#9ef0e0,#6fc8ff', '#b8d8ff,#8fa8ff', '#ffb4a2,#ff8fa3', '#ffe08a,#ffc46b', '#d6b8ff,#ff9ecf'];
+      $('soundGrid').innerHTML = j.builtin.map((b, i) =>
+        '<button class="snd" style="background:linear-gradient(135deg,' + colors[i % colors.length] + ')" data-sound="' + esc(b.id) + '"><span class="e">' + b.emoji + '</span>' + esc(b.name) + '</button>').join('');
+      $('fileList').innerHTML = j.files.length ? j.files.map(f =>
+        '<div class="file" data-sound="file:' + esc(f.name) + '"><button class="round play" data-play="file:' + esc(f.name) + '">▶</button>' +
+        '<span class="n">' + esc(f.name.replace(/\.[^.]+$/, '')) + '</span><span class="hint">' + (f.size / 1048576).toFixed(1) + ' MB</span>' +
+        '<button class="round" data-del="' + esc(f.name) + '">🗑</button></div>').join('')
+        : '<p class="hint">Add lullabies or songs from your phone. They\'re saved on the camera phone.</p>';
+      document.querySelectorAll('.snd').forEach(el => el.onclick = () => playSound(el.dataset.sound));
+      document.querySelectorAll('[data-play]').forEach(el => el.onclick = () => playSound(el.dataset.play));
+      document.querySelectorAll('[data-del]').forEach(el => el.onclick = async () => {
+        if (!confirm('Delete ' + el.dataset.del + '?')) return;
+        await post('/api/sounds/delete', { name: el.dataset.del }); loadSounds();
+      });
+      document.querySelectorAll('[data-sound]').forEach(el => el.classList.toggle('on', el.dataset.sound === currentSound));
+    } catch (e) {}
+  }
+  async function playSound(id) {
+    if (id === currentSound) { await post('/api/sound/stop'); poll(); return; }
+    const j = await post('/api/sound/play', { id: id, minutes: timerMinutes });
+    if (j && j.ok) toast('🎶 Playing in the nursery');
+    poll();
+  }
+  $('stopSound').onclick = async () => { await post('/api/sound/stop'); poll(); };
+  let volDebounce;
+  $('vol').oninput = () => {
+    volTouched = Date.now(); $('volVal').textContent = $('vol').value;
+    clearTimeout(volDebounce); volDebounce = setTimeout(() => post('/api/volume', { v: $('vol').value }), 250);
+  };
+  $('uploadBtn').onclick = () => $('fileIn').click();
+  $('fileIn').onchange = () => {
+    const f = $('fileIn').files[0];
+    if (!f) return;
+    $('uploadBox').hidden = false; $('uploadMsg').textContent = 'Uploading ' + f.name + '…'; $('uploadBar').style.width = '0';
+    const x = new XMLHttpRequest();
+    x.open('POST', url('/api/sounds/upload', { name: f.name }));
+    x.upload.onprogress = e => { if (e.lengthComputable) $('uploadBar').style.width = (e.loaded / e.total * 100) + '%'; };
+    x.onload = () => {
+      let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
+      $('uploadMsg').textContent = x.status === 200 ? '✅ Added ' + j.name : '❌ ' + (j.error || 'Upload failed');
+      setTimeout(() => { $('uploadBox').hidden = true; }, 4000);
+      loadSounds();
+    };
+    x.onerror = () => { $('uploadMsg').textContent = '❌ Upload failed (camera not reachable)'; };
+    x.send(f);
+    $('fileIn').value = '';
+  };
+
+  // ---------- alerts ----------
+  function sensLabel() {
+    const v = Number($('sens').value);
+    $('sensVal').textContent = v >= 26 ? 'High' : v >= 18 ? 'Medium' : 'Low';
+  }
+  $('alertsOn').onchange = () => post('/api/settings', { alerts: $('alertsOn').checked ? 1 : 0 });
+  let sensDebounce;
+  $('sens').oninput = () => {
+    sensTouched = Date.now(); sensLabel();
+    clearTimeout(sensDebounce); sensDebounce = setTimeout(() => post('/api/settings', { margin: 38 - Number($('sens').value) }), 300);
+  };
+  $('beepOn').checked = LS.get('beep', '1') === '1';
+  $('beepOn').onchange = () => LS.set('beep', $('beepOn').checked ? '1' : '0');
+  $('testAlert').onclick = async () => { const j = await post('/api/test-alert'); if (j && j.ok) toast('🔔 Sent! Check the ntfy app'); };
+
+  // ---------- dim ----------
+  $('dimBtn').onclick = () => document.body.classList.toggle('dim');
+
+  // ---------- stars, equalizer, tabs ----------
+  (function stars() {
+    const box = $('stars'); let html = '';
+    for (let i = 0; i < 70; i++) {
+      html += '<i class="' + (Math.random() < .15 ? 'big' : '') + '" style="left:' + (Math.random() * 100) + '%;top:' + (Math.random() * 100) +
+        '%;animation-delay:' + (Math.random() * 3).toFixed(2) + 's;animation-duration:' + (2 + Math.random() * 3).toFixed(2) + 's"></i>';
+    }
+    box.innerHTML = html;
+  })();
+  const EQ_BARS = 24, levels = new Array(EQ_BARS).fill(0);
+  $('eq').innerHTML = '<i></i>'.repeat(EQ_BARS);
+  function pushLevel(v, loud) {
+    levels.shift(); levels.push(v);
+    const bars = $('eq').children;
+    for (let i = 0; i < EQ_BARS; i++) bars[i].style.height = Math.max(3, levels[i] * 22 + (levels[i] > 0.05 ? Math.random() * 3 : 0)) + 'px';
+    $('eq').classList.toggle('loud', loud);
+  }
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + t.dataset.tab));
+    LS.set('tab', t.dataset.tab);
+  });
+  const savedTab = document.querySelector('.tab[data-tab="' + LS.get('tab', 'sounds') + '"]');
+  if (savedTab) savedTab.click();
+
+  // ---------- go ----------
+  layoutVideo();
+  poll(true);
+  loadSounds();
+})();
+</script>
+</body>
+</html>

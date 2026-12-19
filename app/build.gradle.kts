@@ -1,0 +1,58 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
+android {
+    namespace = "com.babycam"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.babycam"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = buildNumber
+        versionName = "1.0.$buildNumber"
+    }
+
+    // Personal signing key committed on purpose so every GitHub build can be
+    // installed over the previous one without losing settings. Keep the repo private.
+    signingConfigs {
+        create("personal") {
+            storeFile = file("babycam.keystore")
+            storePassword = "babycam"
+            keyAlias = "babycam"
+            keyPassword = "babycam"
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("personal")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("personal")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    val camerax = "1.3.4"
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-service:2.8.4")
+    implementation("androidx.camera:camera-core:$camerax")
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.webkit:webkit:1.11.0")
+}
