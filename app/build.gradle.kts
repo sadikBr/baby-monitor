@@ -48,6 +48,12 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    testOptions.unitTests.all {
+        it.systemProperty("nv.input", System.getProperty("nv.input") ?: "")
+        it.systemProperty("nv.w", System.getProperty("nv.w") ?: "0")
+        it.systemProperty("nv.h", System.getProperty("nv.h") ?: "0")
+    }
 }
 
 dependencies {
@@ -61,4 +67,5 @@ dependencies {
     // On-device AI: YAMNet sound recognition and ML Kit face/eye detection (no internet needed)
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
     implementation("com.google.mlkit:face-detection:16.1.7")
+    testImplementation("junit:junit:4.13.2")
 }

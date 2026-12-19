@@ -8,6 +8,11 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.Size
 import androidx.camera.core.Camera
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CaptureRequest
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
@@ -25,7 +30,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
-import kotlin.math.pow
 
 /** Grabs camera frames with CameraX and turns them into JPEGs for the MJPEG stream. */
 class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner) {
@@ -79,9 +83,13 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
 
     fun roiUpdated() { roiChanged = true }
 
-    private val nightLut = ByteArray(256) { i ->
-        (255.0 * (i / 255.0).pow(0.5) * 1.05).toInt().coerceIn(0, 255).toByte()
-    }
+    private val nightVision = NightVision()
+
+    /** Average brightness the camera sees in the cot area (0..255), for automatic night mode. */
+    @Volatile var sceneLuma = 128f; private set
+    private var darkSince = 0L
+    private var brightSince = 0L
+    private var manualNightUntil = 0L
 
     fun start() {
         val f = ProcessCameraProvider.getInstance(ctx)
@@ -112,14 +120,16 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
                 .setResolutionStrategy(ResolutionStrategy(Size(q.w, q.h),
                     ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
                 .build()
-            val analysis = ImageAnalysis.Builder()
+            val selector = if (Prefs.frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+            if (!p.hasCamera(selector)) { error = "This phone has no ${if (Prefs.frontCamera) "front" else "back"} camera"; return }
+            val builder = ImageAnalysis.Builder()
                 .setResolutionSelector(rs)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
-                .build()
+            if (Prefs.night) nightCaptureOptions(builder, p, selector)
+            val analysis = builder.build()
             analysis.setAnalyzer(exec) { img -> process(img) }
-            val selector = if (Prefs.frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-            if (!p.hasCamera(selector)) { error = "This phone has no ${if (Prefs.frontCamera) "front" else "back"} camera"; return }
+            nightVision.reset()
             val cam = p.bindToLifecycle(owner, selector, analysis)
             camera = cam
             cam.cameraInfo.cameraState.removeObservers(owner)
@@ -144,9 +154,59 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
         }
     }
 
-    fun setNight(on: Boolean) {
+    /** Switches night view; a manual switch pauses the automatic one for 30 minutes. */
+    fun setNight(on: Boolean, manual: Boolean = true) {
+        if (manual) manualNightUntil = SystemClock.elapsedRealtime() + 30 * 60_000L
+        if (Prefs.night == on) return
         Prefs.night = on
-        main.execute { applyExposure() }
+        rebind() // the camera's frame rate / noise reduction can only change on a fresh session
+    }
+
+    /**
+     * Night mode on the camera itself: allow the frame rate to drop (down to ~7 fps where the phone
+     * supports it) so each frame can be exposed longer, and ask for the best noise reduction.
+     */
+    @androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
+    private fun nightCaptureOptions(b: ImageAnalysis.Builder, p: ProcessCameraProvider, selector: CameraSelector) {
+        try {
+            val info = selector.filter(p.availableCameraInfos).firstOrNull() ?: return
+            val ranges = Camera2CameraInfo.from(info)
+                .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+            val ext = Camera2Interop.Extender(b)
+            ranges?.filter { it.upper >= 10 }?.minWithOrNull(compareBy<android.util.Range<Int>>({ it.lower }, { it.upper }))?.let {
+                ext.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it)
+            }
+            ext.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+        } catch (e: Exception) {
+            Log.w("BabyCam", "night capture options", e)
+        }
+    }
+
+    /** Turns night view on after ~20 s of darkness and off when the room is clearly bright again. */
+    private fun autoNight(now: Long) {
+        if (!Prefs.autoNight || now < manualNightUntil) { darkSince = 0; brightSince = 0; return }
+        if (!Prefs.night) {
+            brightSince = 0
+            if (sceneLuma < 45f) {
+                if (darkSince == 0L) darkSince = now
+                if (now - darkSince > 20_000) {
+                    darkSince = 0
+                    Events.add("info", "Night view switched on automatically 🌙", push = false)
+                    setNight(true, manual = false)
+                }
+            } else darkSince = 0
+        } else {
+            darkSince = 0
+            // with night exposure on, a normally lit room reads much brighter, so the bar is high
+            if (sceneLuma > 175f) {
+                if (brightSince == 0L) brightSince = now
+                if (now - brightSince > 30_000) {
+                    brightSince = 0
+                    Events.add("info", "Night view switched off: the room is bright ☀️", push = false)
+                    setNight(false, manual = false)
+                }
+            } else brightSince = 0
+        }
     }
 
     fun setTorch(on: Boolean) = main.execute {
@@ -160,7 +220,9 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
         val cam = camera ?: return
         val st = cam.cameraInfo.exposureState
         if (!st.isExposureCompensationSupported) return
-        val idx = if (Prefs.night) st.exposureCompensationRange.upper else 0
+        // Brighter exposure at night, but not the maximum: the night filter brightens further
+        // without blowing out lamps and doorways.
+        val idx = if (Prefs.night) (st.exposureCompensationRange.upper * 0.6).toInt() else 0
         cam.cameraControl.setExposureCompensationIndex(idx)
     }
 
@@ -174,8 +236,10 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
             val wantFace = onFace != null && now - lastFace >= 1500 && !faceBusy.get()
             val wanted = (viewers.get() > 0 || snapshotWaiters.get() > 0) && now - lastEncode >= 1000L / q.fps
             if (!wanted && !wantFace) return
+            autoNight(now)
             val night = Prefs.night
-            val nv21 = toNv21(img, if (night) nightLut else null, night)
+            val nv21 = toNv21(img, null, night)
+            if (night) nightVision.process(nv21, img.width, img.height)
             if (wantFace) { lastFace = now; detectFace(nv21, img.width, img.height, rotation, wall) }
             if (!wanted) return
             lastEncode = now
@@ -206,6 +270,9 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
     /** Returns the moved fraction of the cot area once per second, otherwise null. */
     private fun motion(img: ImageProxy, now: Long): Double? {
         val g = sampleGrid(img)
+        var mean = 0f
+        for (v in g) mean += v
+        sceneLuma += (mean / g.size - sceneLuma) * 0.05f
         val sum = sumGrid?.takeIf { it.size == g.size } ?: FloatArray(g.size).also { sumGrid = it; sumCount = 0; windowStart = now }
         for (i in g.indices) sum[i] += g[i]
         sumCount++

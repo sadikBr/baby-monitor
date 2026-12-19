@@ -99,6 +99,7 @@ class Api(private val svc: MonitorService) {
             .put("loud", a.loud)
             .put("talk", svc.talk.active)
             .put("night", Prefs.night)
+            .put("autoNight", Prefs.autoNight)
             .put("torch", c.torch)
             .put("hasTorch", c.hasTorch)
             .put("quality", Prefs.quality)
@@ -142,6 +143,7 @@ class Api(private val svc: MonitorService) {
 
     private fun settings(q: Map<String, String>) {
         q["night"]?.let { svc.camera.setNight(it == "1") }
+        q["autoNight"]?.let { Prefs.autoNight = it == "1" }
         q["torch"]?.let { svc.camera.setTorch(it == "1") }
         q["quality"]?.let { if (it != Prefs.quality) { Prefs.quality = it; svc.camera.rebind() } }
         q["camera"]?.let { val front = it == "front"; if (front != Prefs.frontCamera) { Prefs.frontCamera = front; svc.camera.rebind() } }

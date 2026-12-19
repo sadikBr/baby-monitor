@@ -322,6 +322,7 @@
     <div class="row"><label>Lens</label>
       <div class="pills" id="camPills"><button class="pill" data-cam="back">Back</button><button class="pill" data-cam="front">Front</button></div>
     </div>
+    <label class="switch"><input type="checkbox" id="autoNightOn"><span class="tg"></span>🌙 Night view turns on by itself when it's dark</label>
     <label class="switch"><input type="checkbox" id="saver"><span class="tg"></span>Data saver (fewer frames)</label>
     <label class="switch"><input type="checkbox" id="mirror"><span class="tg"></span>Mirror picture</label>
     <div class="row"><button class="btn" id="snapBtn">📸 Save a photo</button></div>
@@ -430,7 +431,7 @@
     $('dot').classList.toggle('on', on);
     $('connText').textContent = on ? 'Connected to the nursery' : 'Offline';
     $('live').hidden = !on;
-    if (on && !online) { online = true; startVideo(); }
+    if (on && !online) { online = true; startVideo(); loadSounds(); }
     if (!on) {
       online = false;
       $('phone').textContent = '📴 offline';
@@ -471,9 +472,11 @@
     // equalizer + mood
     pushLevel(clamp((s.db + 80) / 60, 0, 1), !!s.loud);
     renderBaby(s);
+    if (!soundsLoaded) loadSounds();
     $('talkBadge').hidden = !s.talk;
     // toggles
     $('nightBtn').classList.toggle('on', !!s.night);
+    $('autoNightOn').checked = !!s.autoNight;
     $('torchBtn').classList.toggle('on', !!s.torch);
     $('torchBtn').disabled = !s.hasTorch;
     pillSelect('qualityPills', 'q', s.quality);
@@ -796,7 +799,9 @@
     const on = !$('nightBtn').classList.contains('on');
     $('nightBtn').classList.toggle('on', on);
     await post('/api/settings', { night: on ? 1 : 0 });
+    toast(on ? '🌙 Night view on' : '☀️ Night view off');
   };
+  $('autoNightOn').onchange = () => post('/api/settings', { autoNight: $('autoNightOn').checked ? 1 : 0 });
   $('torchBtn').onclick = async () => {
     const on = !$('torchBtn').classList.contains('on');
     $('torchBtn').classList.toggle('on', on);
@@ -821,12 +826,18 @@
 
   // ---------- sounds ----------
   let currentSound = null, volTouched = 0, sensTouched = 0;
+  let soundsLoaded = false, soundsLoading = false;
   async function loadSounds() {
-    if (!cfg.base || !cfg.pin) return;
+    if (!cfg.base || !cfg.pin || soundsLoading) return;
+    soundsLoading = true;
     try {
-      const r = await fetch(url('/api/sounds'), { cache: 'no-store' });
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(url('/api/sounds', { t: Date.now() }), { cache: 'no-store', signal: ctl.signal });
+      clearTimeout(to);
       if (!r.ok) return;
       const j = await r.json();
+      if (!j.builtin || !j.builtin.length) return;
+      soundsLoaded = true;
       const colors = ['#c3b5ff,#9ec5ff', '#ffc2d9,#ff9ecf', '#ffd9a8,#ffb47a', '#9ef0e0,#6fc8ff', '#b8d8ff,#8fa8ff', '#ffb4a2,#ff8fa3', '#ffe08a,#ffc46b', '#d6b8ff,#ff9ecf'];
       $('soundGrid').innerHTML = j.builtin.map((b, i) =>
         '<button class="snd" style="background:linear-gradient(135deg,' + colors[i % colors.length] + ')" data-sound="' + esc(b.id) + '"><span class="e">' + b.emoji + '</span>' + esc(b.name) + '</button>').join('');
@@ -842,7 +853,10 @@
         await post('/api/sounds/delete', { name: el.dataset.del }); loadSounds();
       });
       document.querySelectorAll('[data-sound]').forEach(el => el.classList.toggle('on', el.dataset.sound === currentSound));
-    } catch (e) {}
+    } catch (e) {
+    } finally {
+      soundsLoading = false;
+    }
   }
   async function playSound(id) {
     if (id === currentSound) { await post('/api/sound/stop'); poll(); return; }
