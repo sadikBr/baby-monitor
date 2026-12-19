@@ -35,6 +35,8 @@ class MonitorService : LifecycleService() {
     lateinit var sounds: SoundPlayer
     lateinit var talk: TalkPlayer
     lateinit var battery: BatteryMonitor
+    lateinit var brain: BabyBrain
+    private var classifier: SoundClassifier? = null
     private var server: HttpServer? = null
     var serverError: String? = null
         private set
@@ -58,12 +60,20 @@ class MonitorService : LifecycleService() {
         }
         isRunning = true
 
+        classifier = try { SoundClassifier(this) } catch (e: Throwable) { Log.e("BabyCam", "classifier", e); null }
+        brain = BabyBrain(this, classifier)
         audio = AudioHub { db ->
-            Events.add("noise", "Baby room is noisy (${db.roundToInt()} dB)", push = true, priority = "high", tags = "baby")
+            // With the sound recogniser, crying alerts come from BabyBrain; plain loudness is optional.
+            val push = classifier == null || Prefs.noiseAlerts
+            Events.add("noise", "Loud noise in the baby room (${db.roundToInt()} dB)", push = push, priority = "high", tags = "loud_sound")
         }
+        audio.classifier = classifier
+        audio.onScores = { t, s -> brain.onAudio(t, s) }
         talk = TalkPlayer { audio.suppressUntil = System.currentTimeMillis() + 2500 }
         sounds = SoundPlayer(this) { audio.fastAdapt(6000) }
         camera = CameraStreamer(this, this)
+        camera.onMotion = { t, v -> brain.onMotion(t, v) }
+        camera.onFace = { t, found, open -> brain.onFace(t, found, open) }
         battery = BatteryMonitor(this)
 
         wakeLock = getSystemService(PowerManager::class.java)
@@ -83,6 +93,11 @@ class MonitorService : LifecycleService() {
         scheduler.scheduleWithFixedDelay({
             try { talk.idleCheck(); sounds.tick(talk.active) } catch (e: Exception) { Log.w("BabyCam", "tick", e) }
         }, 250, 250, TimeUnit.MILLISECONDS)
+        scheduler.scheduleWithFixedDelay({
+            try {
+                brain.tick(System.currentTimeMillis()) { msg, prio, tags -> Notifier.push("BabyCam", msg, prio, tags) }
+            } catch (e: Exception) { Log.w("BabyCam", "brain", e) }
+        }, 1, 1, TimeUnit.SECONDS)
         instance = this
         Events.add("info", "Camera started", push = false)
     }
@@ -99,6 +114,8 @@ class MonitorService : LifecycleService() {
             scheduler.shutdownNow()
             server?.stop()
             camera.stop()
+            camera.closeDetector()
+            classifier?.close()
             audio.stop()
             sounds.release()
             talk.release()

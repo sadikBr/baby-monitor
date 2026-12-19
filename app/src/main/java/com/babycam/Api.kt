@@ -114,9 +114,13 @@ class Api(private val svc: MonitorService) {
                 .put("volume", Prefs.volume))
             .put("alerts", JSONObject()
                 .put("enabled", Prefs.alertsEnabled)
+                .put("wake", Prefs.wakeAlerts)
+                .put("noise", Prefs.noiseAlerts)
                 .put("server", Prefs.ntfyServer)
                 .put("topic", Prefs.ntfyTopic))
+            .put("baby", svc.brain.toJson(System.currentTimeMillis()))
             .put("cam", JSONObject()
+                .put("roi", JSONArray(Prefs.roi.map { it.toDouble() }))
                 .put("state", c.stateText)
                 .put("received", c.received)
                 .put("frames", c.encoded)
@@ -143,6 +147,13 @@ class Api(private val svc: MonitorService) {
         q["camera"]?.let { val front = it == "front"; if (front != Prefs.frontCamera) { Prefs.frontCamera = front; svc.camera.rebind() } }
         q["alerts"]?.let { Prefs.alertsEnabled = it == "1" }
         q["margin"]?.toIntOrNull()?.let { Prefs.margin = it }
+        q["wakeAlerts"]?.let { Prefs.wakeAlerts = it == "1" }
+        q["noiseAlerts"]?.let { Prefs.noiseAlerts = it == "1" }
+        q["sleepAfter"]?.toIntOrNull()?.let { Prefs.sleepAfterMin = it }
+        q["roi"]?.let { v ->
+            val f = v.split(',').mapNotNull { it.toFloatOrNull() }
+            if (f.size == 4 && f[2] - f[0] >= 0.05f && f[3] - f[1] >= 0.05f) { Prefs.roi = f.toFloatArray(); svc.camera.roiUpdated() }
+        }
         q["ntfyTopic"]?.let { if (it.isNotBlank()) Prefs.ntfyTopic = it }
         q["ntfyServer"]?.let { if (it.startsWith("http")) Prefs.ntfyServer = it }
     }

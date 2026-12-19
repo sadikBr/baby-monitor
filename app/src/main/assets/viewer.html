@@ -57,6 +57,33 @@
   #mood { top:12px; right:12px; background:#0008; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border-radius:999px; padding:5px 12px; font-size:13px; font-weight:600; transition:background .4s; }
   #mood.stir { background:#ffb02088; }
   #mood.cry { background:#ff3d6bcc; animation:wiggle .5s ease-in-out infinite; }
+  #mood.sleep { background:#6c5ce7aa; }
+  #mood.happy { background:#2ecc9a99; }
+  #roiBox { position:absolute; z-index:2; border:2px dashed #ffe08acc; border-radius:10px; pointer-events:none; box-shadow:0 0 0 9999px #00000030; }
+  #roiBox.editing { border-style:solid; border-color:#ffe08a; box-shadow:0 0 0 9999px #00000070; }
+  #roiHelp { left:12px; right:12px; bottom:56px; background:#ffe08a; color:#2a1f00; font-weight:700; border-radius:14px; padding:10px 12px; text-align:center; font-size:13px; }
+  #stage.editing { cursor:crosshair; touch-action:none; }
+  .state { display:flex; align-items:center; gap:14px; }
+  .state .big { width:76px; height:76px; border-radius:26px; display:grid; place-items:center; font-size:42px; flex:none;
+    background:linear-gradient(135deg,#6c5ce755,#c3b5ff33); box-shadow:inset 0 0 0 1px var(--line); animation:float 4s ease-in-out infinite; }
+  .state.cry .big { background:linear-gradient(135deg,#ff6b8b88,#ff9ecf55); animation:wiggle .5s ease-in-out infinite; }
+  .state.awake .big { background:linear-gradient(135deg,#ffe08a66,#ffb4a244); }
+  .state b { display:block; font-size:21px; }
+  .state small { color:var(--muted); }
+  .signals { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:14px; }
+  .sig { background:#0004; border:1px solid var(--line); border-radius:16px; padding:10px 8px; text-align:center; }
+  .sig span { display:block; font-size:20px; }
+  .sig small { display:block; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.6px; margin-top:2px; }
+  .sig b { display:block; font-size:13px; margin-top:2px; }
+  #timeline { display:flex; height:34px; border-radius:12px; overflow:hidden; background:#0005; margin-top:6px; }
+  #timeline i { flex:1; }
+  .tlabels { display:flex; justify-content:space-between; color:var(--muted); font-size:11px; margin-top:4px; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:10px; font-size:12px; color:var(--muted); }
+  .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; background:var(--c); vertical-align:-1px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:14px; }
+  .stat { background:#0004; border:1px solid var(--line); border-radius:16px; padding:10px; text-align:center; }
+  .stat b { display:block; font-size:18px; color:var(--moon); }
+  .stat small { color:var(--muted); font-size:12px; }
   @keyframes wiggle { 25% { transform:rotate(-3deg); } 75% { transform:rotate(3deg); } }
   #talkBadge { top:50px; right:12px; background:var(--moon); color:#2a1f00; border-radius:999px; padding:4px 10px; font-size:12px; font-weight:800; }
   #banner { left:12px; right:12px; top:12px; background:linear-gradient(135deg,#ff6b8b,#ff9ecf); color:#fff; font-weight:700; padding:12px 14px; border-radius:16px; text-align:center; z-index:4; box-shadow:0 10px 30px #ff6b8b66; animation:pop .35s cubic-bezier(.2,1.6,.4,1); }
@@ -183,6 +210,8 @@
   <div class="ovl" id="mood">😴 Sleeping</div>
   <div class="ovl" id="talkBadge" hidden>🎙️ You're talking</div>
   <div class="ovl" id="banner" hidden></div>
+  <div id="roiBox" hidden></div>
+  <div class="ovl" id="roiHelp" hidden>✏️ Drag a box around the cot. <u id="roiDone">Done</u> · <u id="roiReset">Whole picture</u></div>
   <div class="ovl" id="eq"></div>
 </div>
 
@@ -195,12 +224,53 @@
 </div>
 
 <div class="tabs">
-  <button class="tab on" data-tab="sounds">🎶 Sounds</button>
+  <button class="tab on" data-tab="sleep">😴 Sleep</button>
+  <button class="tab" data-tab="sounds">🎶 Sounds</button>
   <button class="tab" data-tab="alerts">🔔 Alerts</button>
   <button class="tab" data-tab="settings">⚙️ Settings</button>
 </div>
 
-<div class="panel on" id="panel-sounds">
+<div class="panel on" id="panel-sleep">
+  <div class="card">
+    <div class="state" id="stateBox"><div class="big" id="stEmoji">🌙</div>
+      <div><b id="stLabel">Getting to know the room</b><small id="stSince"></small></div></div>
+    <div class="signals">
+      <div class="sig"><span>🎧</span><small>Hearing</small><b id="sigSound">—</b></div>
+      <div class="sig"><span>🏃</span><small>Movement</small><b id="sigMotion">—</b></div>
+      <div class="sig"><span>👁️</span><small>Eyes</small><b id="sigEyes">—</b></div>
+    </div>
+    <div class="row" id="roiNudge" hidden style="background:#ffe08a22;border:1px solid #ffe08a55;border-radius:16px;padding:10px 12px">
+      <span style="flex:1;font-size:13px">💡 For better accuracy, draw a box around the cot so the rest of the room is ignored.</span>
+      <button class="btn primary" id="roiBtn2">✏️ Draw</button>
+    </div>
+    <p class="hint" id="smartHint" hidden>Smart crying detection isn't available on this phone, so alerts use loudness.</p>
+  </div>
+  <div class="card">
+    <h2>🌙 Last 12 hours</h2>
+    <div id="timeline"></div>
+    <div class="tlabels"><span id="tlStart"></span><span id="tlMid"></span><span>now</span></div>
+    <div class="legend">
+      <span style="--c:#7c6cf0">Asleep</span><span style="--c:#4b4a8a">Drifting off</span><span style="--c:#ffe08a">Awake</span>
+      <span style="--c:#ffb47a">Fussing</span><span style="--c:#ff6b8b">Crying</span><span style="--c:#2a2850">No data</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="stTotal">0m</b><small>asleep</small></div>
+      <div class="stat"><b id="stLongest">0m</b><small>longest stretch</small></div>
+      <div class="stat"><b id="stWakings">0</b><small>wake-ups</small></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>🛏️ Help it see better</h2>
+    <p class="hint">Draw a box around the cot so curtains, toys and people walking past don't count as movement. Eyes are detected when her face is visible and the room isn't pitch-dark.</p>
+    <div class="row"><button class="btn primary" id="roiBtn">✏️ Draw cot area</button></div>
+    <div class="row"><label>Asleep after</label>
+      <div class="pills" id="sleepPills"><button class="pill" data-m="3">3 min</button><button class="pill" data-m="5">5 min</button><button class="pill" data-m="10">10 min</button></div>
+    </div>
+    <p class="hint">How long she must be calm (no real movement, no baby sounds, eyes not open) before it counts as sleep.</p>
+  </div>
+</div>
+
+<div class="panel" id="panel-sounds">
   <div class="card" id="nowCard" hidden>
     <div class="disc">🎵</div>
     <div class="t"><b id="nowName"></b><small id="nowLeft"></small></div>
@@ -228,9 +298,11 @@
 
 <div class="panel" id="panel-alerts">
   <div class="card">
-    <h2>👶 Cry alerts</h2>
+    <h2>👶 Alerts</h2>
     <label class="switch"><input type="checkbox" id="alertsOn"><span class="tg"></span>Send alerts to my phone</label>
-    <div class="row"><label for="sens">Sensitivity</label><input type="range" id="sens" min="6" max="32" step="1"><span class="val" id="sensVal"></span></div>
+    <label class="switch"><input type="checkbox" id="wakeOn"><span class="tg"></span>Tell me when she wakes up</label>
+    <label class="switch"><input type="checkbox" id="noiseOn"><span class="tg"></span>Also alert on any loud noise</label>
+    <div class="row"><label for="sens">Cry sensitivity</label><input type="range" id="sens" min="6" max="32" step="1"><span class="val" id="sensVal"></span></div>
     <label class="switch"><input type="checkbox" id="beepOn"><span class="tg"></span>Beep on this screen too</label>
     <p class="hint" style="margin-top:14px">Alerts arrive through the free <b>ntfy</b> app (Android &amp; iPhone). Tap <b>+</b> in ntfy and subscribe to:<br><code id="topic">…</code><span id="topicServer"></span></p>
     <div class="row"><button class="btn" id="testAlert">🔔 Send test alert</button></div>
@@ -398,11 +470,7 @@
     ph.classList.toggle('warn', !b.plugged || b.temp >= 42);
     // equalizer + mood
     pushLevel(clamp((s.db + 80) / 60, 0, 1), !!s.loud);
-    const rel = s.db - s.bg;
-    const mood = $('mood');
-    if (s.loud) { mood.textContent = '😢 Crying'; mood.className = 'ovl cry'; }
-    else if (rel > s.margin * 0.55) { mood.textContent = '🙂 Stirring'; mood.className = 'ovl stir'; }
-    else { mood.textContent = '😴 Sleeping soundly'; mood.className = 'ovl'; }
+    renderBaby(s);
     $('talkBadge').hidden = !s.talk;
     // toggles
     $('nightBtn').classList.toggle('on', !!s.night);
@@ -426,6 +494,8 @@
     // alerts
     const al = s.alerts || {};
     if (document.activeElement !== $('alertsOn')) $('alertsOn').checked = !!al.enabled;
+    $('wakeOn').checked = !!al.wake;
+    $('noiseOn').checked = !!al.noise;
     if (Date.now() - sensTouched > 4000) { $('sens').value = 38 - s.margin; sensLabel(); }
     $('topic').textContent = al.topic || '';
     $('topicServer').innerHTML = al.server && al.server !== 'https://ntfy.sh' ? ' on server <code>' + esc(al.server) + '</code>' : '';
@@ -450,13 +520,15 @@
     $('events').innerHTML = evs.length ? evs.map(e => {
       const d = new Date(e.t + skew);
       const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const ic = { noise: '👶', power: '🔌', info: '✨' }[e.type] || '•';
+      const ic = { cry: '😭', noise: '🔊', power: '🔌', info: '✨', sleep: '😴', wake: '👀' }[e.type] || '•';
       return '<li class="' + esc(e.type) + '"><span class="ic">' + ic + '</span><div>' + esc(e.text) + '<time>' + time + '</time></div></li>';
     }).join('') : '<li><span class="ic">🌙</span><div>All quiet so far.</div></li>';
-    const fresh = evs.filter(e => e.t > lastEventT && (e.type === 'noise' || e.type === 'power'));
+    const fresh = evs.filter(e => e.t > lastEventT && ['cry', 'wake', 'noise', 'power'].includes(e.type));
     if (evs.length) { lastEventT = Math.max(lastEventT, evs[0].t); LS.set('lastEvent', String(lastEventT)); }
     if (fresh.length && !(firstStatus && s.serverTime - fresh[0].t > 60000)) {
-      showBanner(fresh[0].type === 'noise' ? '👶 Your little one is awake!' : '⚠️ ' + fresh[0].text);
+      const f = fresh[0];
+      showBanner(f.type === 'cry' ? '😭 Your little one is crying' : f.type === 'wake' ? '👀 Your little one woke up' :
+        f.type === 'noise' ? '🔊 Loud noise in the nursery' : '⚠️ ' + f.text);
     }
   }
 
@@ -565,6 +637,7 @@
     img.style.width = (portrait ? H : W) + 'px';
     img.style.height = (portrait ? W : H) + 'px';
     img.style.transform = 'translate(-50%,-50%) rotate(' + rot + 'deg)' + ($('mirror').checked ? ' scaleX(-1)' : '');
+    if (typeof drawRoi === 'function') try { drawRoi(); } catch (e) {}
   }
   window.addEventListener('resize', layoutVideo);
   document.addEventListener('fullscreenchange', () => setTimeout(layoutVideo, 50));
@@ -820,6 +893,124 @@
   // ---------- dim ----------
   $('dimBtn').onclick = () => document.body.classList.toggle('dim');
 
+  // ---------- baby state, sleep timeline ----------
+  const TL_COLORS = { S: '#7c6cf0', s: '#4b4a8a', Q: '#ffe08a', A: '#ffd06b', H: '#9ef0c9', F: '#ffb47a', C: '#ff6b8b', '-': '#2a2850' };
+  const fmtMin = m => m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm';
+  function renderBaby(s) {
+    const b = s.baby; if (!b) return;
+    const mood = $('mood');
+    mood.textContent = b.emoji + ' ' + b.label;
+    mood.className = 'ovl ' + ({ crying: 'cry', fussing: 'stir', asleep: 'sleep', happy: 'happy' }[b.state] || '');
+    $('stEmoji').textContent = b.emoji;
+    $('stLabel').textContent = b.label;
+    $('stSince').textContent = b.since >= 60 ? 'for ' + fmtMin(Math.floor(b.since / 60)) : 'just now';
+    $('stateBox').className = 'state ' + ({ crying: 'cry', fussing: 'cry', awake_active: 'awake', awake_quiet: 'awake', happy: 'awake' }[b.state] || '');
+    $('sigSound').textContent = b.sound;
+    $('sigMotion').textContent = b.motion;
+    $('sigEyes').textContent = b.eyes;
+    $('smartHint').hidden = !!b.smart;
+    const sl = b.sleep || {};
+    pillSelect('sleepPills', 'm', sl.sleepAfter);
+    $('stTotal').textContent = fmtMin(sl.total || 0);
+    $('stLongest').textContent = fmtMin(sl.longest || 0);
+    $('stWakings').textContent = sl.wakings || 0;
+    const tl = (sl.timeline || '').padStart(720, '-');
+    // 72 segments of 10 minutes; each shows the most common state (sleep wins ties)
+    let html = '';
+    for (let i = 0; i < 72; i++) {
+      const seg = tl.slice(i * 10, i * 10 + 10), cnt = {};
+      for (const ch of seg) cnt[ch] = (cnt[ch] || 0) + 1;
+      let best = '-', n = 0;
+      for (const ch of ['C', 'F', 'A', 'H', 'Q', 's', 'S', '-']) if ((cnt[ch] || 0) > n || (ch === 'S' && (cnt[ch] || 0) === n && n > 0)) { best = ch; n = cnt[ch] || 0; }
+      if ((cnt.C || 0) >= 2) best = 'C';
+      html += '<i style="background:' + TL_COLORS[best] + '"></i>';
+    }
+    $('timeline').innerHTML = html;
+    const t0 = new Date(Date.now() - 12 * 3600e3), t1 = new Date(Date.now() - 6 * 3600e3);
+    const hm = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    $('tlStart').textContent = hm(t0); $('tlMid').textContent = hm(t1);
+    if (!editingRoi && s.cam && s.cam.roi) { roi = s.cam.roi; drawRoi(); }
+    const fullRoi = roi[0] <= 0.001 && roi[1] <= 0.001 && roi[2] >= 0.999 && roi[3] >= 0.999;
+    $('roiNudge').hidden = !fullRoi || editingRoi;
+  }
+  $('sleepPills').querySelectorAll('.pill').forEach(p => p.onclick = () => {
+    pillSelect('sleepPills', 'm', p.dataset.m); post('/api/settings', { sleepAfter: p.dataset.m });
+  });
+  $('wakeOn').onchange = () => post('/api/settings', { wakeAlerts: $('wakeOn').checked ? 1 : 0 });
+  $('noiseOn').onchange = () => post('/api/settings', { noiseAlerts: $('noiseOn').checked ? 1 : 0 });
+
+  // ---------- cot area (region of interest) ----------
+  // The ROI is stored in the camera's own (unrotated) image coordinates, 0..1.
+  let roi = [0, 0, 1, 1], editingRoi = false, dragStart = null, dragRoi = null;
+  function displayGeom() {
+    const st = $('stage'), rot = ((camRotation + userRotation) % 360 + 360) % 360;
+    const W = st.clientWidth, H = st.clientHeight;
+    const iw = parseFloat(img.style.width) || W, ih = parseFloat(img.style.height) || H;
+    const nw = img.naturalWidth || 4, nh = img.naturalHeight || 3;
+    const sc = Math.min(iw / nw, ih / nh);
+    return { cx: W / 2, cy: H / 2, rot: rot * Math.PI / 180, mirror: $('mirror').checked, cw: nw * sc, ch: nh * sc };
+  }
+  function imgToStage(x, y) { // normalised image -> stage px
+    const g = displayGeom();
+    let u = (x - 0.5) * g.cw, v = (y - 0.5) * g.ch;
+    if (g.mirror) u = -u;
+    const c = Math.cos(g.rot), s = Math.sin(g.rot);
+    return [g.cx + u * c - v * s, g.cy + u * s + v * c];
+  }
+  function stageToImg(px, py) { // stage px -> normalised image
+    const g = displayGeom();
+    const dx = px - g.cx, dy = py - g.cy, c = Math.cos(-g.rot), s = Math.sin(-g.rot);
+    let u = dx * c - dy * s; const v = dx * s + dy * c;
+    if (g.mirror) u = -u;
+    return [clamp(u / g.cw + 0.5, 0, 1), clamp(v / g.ch + 0.5, 0, 1)];
+  }
+  function drawRoi() {
+    const r = dragRoi || roi, box = $('roiBox');
+    const full = r[0] <= 0.001 && r[1] <= 0.001 && r[2] >= 0.999 && r[3] >= 0.999;
+    if ((full && !editingRoi) || !img.naturalWidth) { box.hidden = true; return; }
+    const a = imgToStage(r[0], r[1]), b = imgToStage(r[2], r[3]);
+    box.style.left = Math.min(a[0], b[0]) + 'px'; box.style.top = Math.min(a[1], b[1]) + 'px';
+    box.style.width = Math.abs(a[0] - b[0]) + 'px'; box.style.height = Math.abs(a[1] - b[1]) + 'px';
+    box.hidden = false;
+    box.classList.toggle('editing', editingRoi);
+  }
+  function setEditing(on) {
+    editingRoi = on; dragRoi = null;
+    $('stage').classList.toggle('editing', on);
+    $('roiHelp').hidden = !on;
+    if (on) { $('stage').scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('✏️ Drag over the video'); }
+    drawRoi();
+  }
+  $('roiBtn').onclick = () => setEditing(true);
+  $('roiBtn2').onclick = () => setEditing(true);
+  $('roiDone').onclick = e => { e.stopPropagation(); setEditing(false); };
+  $('roiReset').onclick = async e => {
+    e.stopPropagation(); roi = [0, 0, 1, 1];
+    await post('/api/settings', { roi: '0,0,1,1' }); setEditing(false); toast('Using the whole picture');
+  };
+  function stagePoint(ev) { const r = $('stage').getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+  $('stage').addEventListener('pointerdown', ev => {
+    if (!editingRoi || ev.target.tagName === 'U') return;
+    ev.preventDefault(); dragStart = stagePoint(ev); $('stage').setPointerCapture(ev.pointerId);
+  });
+  $('stage').addEventListener('pointermove', ev => {
+    if (!editingRoi || !dragStart) return;
+    const p = stagePoint(ev), a = stageToImg(dragStart[0], dragStart[1]), b = stageToImg(p[0], p[1]);
+    dragRoi = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+    drawRoi();
+  });
+  $('stage').addEventListener('pointerup', async () => {
+    if (!editingRoi || !dragStart) return;
+    dragStart = null;
+    const r = dragRoi; dragRoi = null;
+    if (!r || r[2] - r[0] < 0.08 || r[3] - r[1] < 0.08) { drawRoi(); return; }
+    roi = r.map(v => Math.round(v * 1000) / 1000);
+    await post('/api/settings', { roi: roi.join(',') });
+    setEditing(false);
+    toast('🛏️ Cot area saved');
+  });
+  window.addEventListener('resize', () => setTimeout(drawRoi, 60));
+
   // ---------- stars, equalizer, tabs ----------
   (function stars() {
     const box = $('stars'); let html = '';
@@ -842,7 +1033,7 @@
     document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + t.dataset.tab));
     LS.set('tab', t.dataset.tab);
   });
-  const savedTab = document.querySelector('.tab[data-tab="' + LS.get('tab', 'sounds') + '"]');
+  const savedTab = document.querySelector('.tab[data-tab="' + LS.get('tab', 'sleep') + '"]');
   if (savedTab) savedTab.click();
 
   // ---------- go ----------

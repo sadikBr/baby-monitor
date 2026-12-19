@@ -9,6 +9,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.math.log10
 import kotlin.math.max
@@ -39,6 +41,42 @@ class AudioHub(private val onLoud: (Double) -> Unit) {
     private var lastAlert = 0L
 
     val listenerCount get() = listeners.size
+
+    /** Optional on-device sound recogniser, fed with the last ~1 s of audio twice a second. */
+    @Volatile var classifier: SoundClassifier? = null
+    @Volatile var onScores: ((Long, FloatArray) -> Unit)? = null
+    private val window = FloatArray(SoundClassifier.WINDOW)
+    private var windowPos = 0
+    private var windowFilled = false
+    private var frameNo = 0L
+    private val clsExec = Executors.newSingleThreadExecutor()
+    private val clsBusy = AtomicBoolean(false)
+
+    private fun feedClassifier(buf: ShortArray) {
+        for (v in buf) {
+            window[windowPos] = v / 32768f
+            windowPos++
+            if (windowPos == window.size) { windowPos = 0; windowFilled = true }
+        }
+        frameNo++
+        val c = classifier ?: return
+        if (frameNo % 5 != 0L || !windowFilled || !clsBusy.compareAndSet(false, true)) return
+        val copy = FloatArray(window.size)
+        val tail = window.size - windowPos
+        System.arraycopy(window, windowPos, copy, 0, tail)
+        System.arraycopy(window, 0, copy, tail, windowPos)
+        clsExec.execute {
+            try {
+                val now = System.currentTimeMillis()
+                val scores = c.classify(copy)
+                if (now >= suppressUntil) onScores?.invoke(now, scores)
+            } catch (e: Exception) {
+                Log.w("BabyCam", "classify", e)
+            } finally {
+                clsBusy.set(false)
+            }
+        }
+    }
 
     fun addListener(): ArrayBlockingQueue<ByteArray> = ArrayBlockingQueue<ByteArray>(50).also { listeners.add(it) }
     fun removeListener(q: ArrayBlockingQueue<ByteArray>) { listeners.remove(q) }
@@ -72,6 +110,7 @@ class AudioHub(private val onLoud: (Double) -> Unit) {
                     }
                     if (!running) break
                     analyze(buf)
+                    feedClassifier(buf)
                     if (listeners.isNotEmpty()) {
                         val bytes = ByteArray(FRAME * 2)
                         ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(buf)
@@ -91,6 +130,7 @@ class AudioHub(private val onLoud: (Double) -> Unit) {
     fun stop() {
         running = false
         worker?.join(1000)
+        clsExec.shutdown()
     }
 
     // Background level = 20th percentile of the last 60 s. Crying has pauses, so it rarely
