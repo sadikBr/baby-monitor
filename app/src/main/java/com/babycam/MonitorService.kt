@@ -72,6 +72,11 @@ class MonitorService : LifecycleService() {
         talk = TalkPlayer { audio.suppressUntil = System.currentTimeMillis() + 2500 }
         sounds = SoundPlayer(this) { audio.fastAdapt(6000) }
         camera = CameraStreamer(this, this)
+        brain.soother = object : BabyBrain.Soother {
+            override fun isPlaying() = sounds.currentId != null
+            override fun play(id: String, minutes: Int) = sounds.play(id, minutes, loop = true)
+            override fun currentName() = sounds.currentName
+        }
         camera.onMotion = { t, v -> brain.onMotion(t, v) }
         camera.onFace = { t, found, open -> brain.onFace(t, found, open) }
         battery = BatteryMonitor(this)
@@ -96,6 +101,7 @@ class MonitorService : LifecycleService() {
         scheduler.scheduleWithFixedDelay({
             try {
                 brain.tick(System.currentTimeMillis()) { msg, prio, tags -> Notifier.push("BabyCam", msg, prio, tags) }
+                NightLight.tick(this)
             } catch (e: Exception) { Log.w("BabyCam", "brain", e) }
         }, 1, 1, TimeUnit.SECONDS)
         instance = this
@@ -113,6 +119,7 @@ class MonitorService : LifecycleService() {
             isRunning = false
             scheduler.shutdownNow()
             server?.stop()
+            NightLight.turnOff()
             camera.stop()
             camera.closeDetector()
             classifier?.close()

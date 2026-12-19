@@ -84,6 +84,17 @@
   .stat { background:#0004; border:1px solid var(--line); border-radius:16px; padding:10px; text-align:center; }
   .stat b { display:block; font-size:18px; color:var(--moon); }
   .stat small { color:var(--muted); font-size:12px; }
+  #recBtn { width:84px; height:84px; border-radius:50%; border:0; font-size:34px; color:#fff; background:linear-gradient(135deg,#ff6b8b,#ff9ecf); box-shadow:0 10px 28px #ff6b8b55; flex:none; }
+  #recBtn.on { animation:ring 1s infinite; background:linear-gradient(135deg,#ff3d6b,#ff6b8b); }
+  #recTime { font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .recrow { display:flex; align-items:center; gap:16px; margin-top:6px; }
+  #recPreview { width:100%; margin-top:10px; }
+  .swatches { display:flex; gap:10px; flex-wrap:wrap; }
+  .sw { width:40px; height:40px; border-radius:50%; border:3px solid transparent; box-shadow:0 4px 12px #0006; }
+  .sw.on { border-color:#fff; transform:scale(1.12); }
+  #lightBtn { width:100%; border:0; border-radius:20px; padding:18px; font-size:17px; font-weight:800; color:#2a1f00; background:var(--glass2); color:var(--text); transition:all .3s; }
+  #lightBtn.on { color:#2a1f00; box-shadow:0 0 40px var(--glow,#ff9a3c); background:var(--glow,#ff9a3c); }
+  .warnbox { background:#ff6b8b22; border:1px solid #ff6b8b66; border-radius:14px; padding:10px 12px; font-size:13px; margin-top:10px; }
   @keyframes wiggle { 25% { transform:rotate(-3deg); } 75% { transform:rotate(3deg); } }
   #talkBadge { top:50px; right:12px; background:var(--moon); color:#2a1f00; border-radius:999px; padding:4px 10px; font-size:12px; font-weight:800; }
   #banner { left:12px; right:12px; top:12px; background:linear-gradient(135deg,#ff6b8b,#ff9ecf); color:#fff; font-weight:700; padding:12px 14px; border-radius:16px; text-align:center; z-index:4; box-shadow:0 10px 30px #ff6b8b66; animation:pop .35s cubic-bezier(.2,1.6,.4,1); }
@@ -225,7 +236,7 @@
 
 <div class="tabs">
   <button class="tab on" data-tab="sleep">😴 Sleep</button>
-  <button class="tab" data-tab="sounds">🎶 Sounds</button>
+  <button class="tab" data-tab="sounds">🤱 Soothe</button>
   <button class="tab" data-tab="alerts">🔔 Alerts</button>
   <button class="tab" data-tab="settings">⚙️ Settings</button>
 </div>
@@ -286,6 +297,45 @@
         <button class="pill" data-min="60">1h</button><button class="pill" data-min="120">2h</button><button class="pill" data-min="0">∞</button>
       </div>
     </div>
+  </div>
+  <div class="card">
+    <h2>🎙️ Your voice</h2>
+    <p class="hint">Record a lullaby or a gentle “shh, it's okay”. It's saved on the camera phone and plays in the nursery.</p>
+    <div id="voiceList"></div>
+    <div id="recArea">
+      <div class="recrow"><button id="recBtn">🎙️</button><div><div id="recTime">0:00</div><small class="hint" id="recHint">Tap to start recording (up to 3 minutes)</small></div></div>
+      <div id="recDone" hidden>
+        <audio id="recPreview" controls></audio>
+        <div class="row"><input type="text" id="recName" placeholder="Name, e.g. Goodnight song" maxlength="40" style="flex:1"></div>
+        <div class="row"><button class="btn primary" id="recSave">💾 Save</button><button class="btn" id="recRedo">↺ Record again</button></div>
+      </div>
+    </div>
+    <p class="hint" id="recNo" hidden>🎙️ Recording needs the <b>BabyCam Viewer</b> app on Android (browsers only allow the microphone on secure pages).</p>
+  </div>
+  <div class="card">
+    <h2>🤱 Auto-soothe</h2>
+    <label class="switch"><input type="checkbox" id="sootheOn"><span class="tg"></span>Play something calming when she fusses or cries</label>
+    <div class="row"><label for="sootheSound">Play</label><select id="sootheSound" style="flex:1"></select></div>
+    <div class="row"><label>For</label>
+      <div class="pills" id="sootheMinPills"><button class="pill" data-v="10">10m</button><button class="pill" data-v="15">15m</button><button class="pill" data-v="30">30m</button><button class="pill" data-v="60">1h</button></div>
+    </div>
+    <div class="row"><label>Alert me</label>
+      <div class="pills" id="graceVals"><button class="pill" data-v="0">Right away</button><button class="pill" data-v="1">After 1m</button><button class="pill" data-v="2">After 2m</button><button class="pill" data-v="5">After 5m</button></div>
+    </div>
+    <p class="hint">BabyCam starts the sound after a few seconds of fussing, and only alerts you if she's still crying after the time you choose. You'll see “Calmed down 😌” in Alerts when it works.</p>
+    <p class="hint" id="sootheNow" hidden></p>
+  </div>
+  <div class="card">
+    <h2>💡 Night light</h2>
+    <button id="lightBtn">💡 Turn on the night light</button>
+    <div class="row"><label>Colour</label><div class="swatches" id="swatches"></div></div>
+    <div class="row"><label for="lightLevel">Brightness</label><input type="range" id="lightLevel" min="1" max="100" value="25"><span class="val" id="lightVal">25%</span></div>
+    <label class="switch"><input type="checkbox" id="breatheOn" checked><span class="tg"></span>Slow “breathing” glow</label>
+    <div class="row"><label>Turn off after</label>
+      <div class="pills" id="lightMinPills"><button class="pill" data-v="15">15m</button><button class="pill" data-v="30">30m</button><button class="pill" data-v="60">1h</button><button class="pill on" data-v="0">Never</button></div>
+    </div>
+    <p class="hint">The camera phone's screen becomes a soft glow, which also gives the camera a little light. Long-press its screen to switch it off there.</p>
+    <div class="warnbox" id="lightErr" hidden></div>
   </div>
   <div class="card">
     <h2>🎧 Your music</h2>
@@ -472,6 +522,7 @@
     // equalizer + mood
     pushLevel(clamp((s.db + 80) / 60, 0, 1), !!s.loud);
     renderBaby(s);
+    renderSoothe(s);
     if (!soundsLoaded) loadSounds();
     $('talkBadge').hidden = !s.talk;
     // toggles
@@ -523,7 +574,7 @@
     $('events').innerHTML = evs.length ? evs.map(e => {
       const d = new Date(e.t + skew);
       const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const ic = { cry: '😭', noise: '🔊', power: '🔌', info: '✨', sleep: '😴', wake: '👀' }[e.type] || '•';
+      const ic = { cry: '😭', noise: '🔊', power: '🔌', info: '✨', sleep: '😴', wake: '👀', soothe: '🤱' }[e.type] || '•';
       return '<li class="' + esc(e.type) + '"><span class="ic">' + ic + '</span><div>' + esc(e.text) + '<time>' + time + '</time></div></li>';
     }).join('') : '<li><span class="ic">🌙</span><div>All quiet so far.</div></li>';
     const fresh = evs.filter(e => e.t > lastEventT && ['cry', 'wake', 'noise', 'power'].includes(e.type));
@@ -841,11 +892,24 @@
       const colors = ['#c3b5ff,#9ec5ff', '#ffc2d9,#ff9ecf', '#ffd9a8,#ffb47a', '#9ef0e0,#6fc8ff', '#b8d8ff,#8fa8ff', '#ffb4a2,#ff8fa3', '#ffe08a,#ffc46b', '#d6b8ff,#ff9ecf'];
       $('soundGrid').innerHTML = j.builtin.map((b, i) =>
         '<button class="snd" style="background:linear-gradient(135deg,' + colors[i % colors.length] + ')" data-sound="' + esc(b.id) + '"><span class="e">' + b.emoji + '</span>' + esc(b.name) + '</button>').join('');
-      $('fileList').innerHTML = j.files.length ? j.files.map(f =>
+      const music = j.files.filter(f => !f.voice), voices = j.files.filter(f => f.voice);
+      $('fileList').innerHTML = music.length ? music.map(f =>
         '<div class="file" data-sound="file:' + esc(f.name) + '"><button class="round play" data-play="file:' + esc(f.name) + '">▶</button>' +
-        '<span class="n">' + esc(f.name.replace(/\.[^.]+$/, '')) + '</span><span class="hint">' + (f.size / 1048576).toFixed(1) + ' MB</span>' +
+        '<span class="n">' + esc(f.title || f.name) + '</span><span class="hint">' + (f.size / 1048576).toFixed(1) + ' MB</span>' +
         '<button class="round" data-del="' + esc(f.name) + '">🗑</button></div>').join('')
         : '<p class="hint">Add lullabies or songs from your phone. They\'re saved on the camera phone.</p>';
+      $('voiceList').innerHTML = voices.map(f =>
+        '<div class="file" data-sound="file:' + esc(f.name) + '"><button class="round play" data-once="file:' + esc(f.name) + '" title="Play once">▶</button>' +
+        '<button class="round" data-play="file:' + esc(f.name) + '" title="Play on repeat">🔁</button>' +
+        '<span class="n">' + esc(f.title) + '</span>' +
+        '<button class="round" data-del="' + esc(f.name) + '">🗑</button></div>').join('');
+      document.querySelectorAll('[data-once]').forEach(el => el.onclick = () => playSound(el.dataset.once, false));
+      // auto-soothe choices
+      const sel = $('sootheSound'), cur = sootheSoundValue || sel.value;
+      sel.innerHTML = '<optgroup label="Sounds">' + j.builtin.map(b => '<option value="' + esc(b.id) + '">' + b.emoji + ' ' + esc(b.name) + '</option>').join('') + '</optgroup>' +
+        (voices.length ? '<optgroup label="Your voice">' + voices.map(f => '<option value="file:' + esc(f.name) + '">🎙️ ' + esc(f.title) + '</option>').join('') + '</optgroup>' : '') +
+        (music.length ? '<optgroup label="Your music">' + music.map(f => '<option value="file:' + esc(f.name) + '">🎵 ' + esc(f.title || f.name) + '</option>').join('') + '</optgroup>' : '');
+      if (cur) sel.value = cur;
       document.querySelectorAll('.snd').forEach(el => el.onclick = () => playSound(el.dataset.sound));
       document.querySelectorAll('[data-play]').forEach(el => el.onclick = () => playSound(el.dataset.play));
       document.querySelectorAll('[data-del]').forEach(el => el.onclick = async () => {
@@ -858,9 +922,9 @@
       soundsLoading = false;
     }
   }
-  async function playSound(id) {
+  async function playSound(id, loop) {
     if (id === currentSound) { await post('/api/sound/stop'); poll(); return; }
-    const j = await post('/api/sound/play', { id: id, minutes: timerMinutes });
+    const j = await post('/api/sound/play', { id: id, minutes: timerMinutes, loop: loop === false ? 0 : 1 });
     if (j && j.ok) toast('🎶 Playing in the nursery');
     poll();
   }
@@ -952,6 +1016,145 @@
   });
   $('wakeOn').onchange = () => post('/api/settings', { wakeAlerts: $('wakeOn').checked ? 1 : 0 });
   $('noiseOn').onchange = () => post('/api/settings', { noiseAlerts: $('noiseOn').checked ? 1 : 0 });
+
+  // ---------- auto-soothe ----------
+  let sootheSoundValue = null;
+  function renderSoothe(s) {
+    const so = s.soothe; if (!so) return;
+    $('sootheOn').checked = !!so.enabled;
+    if (document.activeElement !== $('sootheSound')) {
+      sootheSoundValue = so.sound;
+      if ([...$('sootheSound').options].some(o => o.value === so.sound)) $('sootheSound').value = so.sound;
+    }
+    pillSelect('sootheMinPills', 'v', so.minutes);
+    pillSelect('graceVals', 'v', so.grace);
+    $('sootheNow').hidden = !so.activeFor;
+    if (so.activeFor) $('sootheNow').textContent = '🤱 Soothing for ' + fmtMin(Math.max(1, Math.round(so.activeFor / 60))) + '…';
+    renderLight(s.nightLight);
+  }
+  $('sootheOn').onchange = () => post('/api/settings', { autoSoothe: $('sootheOn').checked ? 1 : 0 });
+  $('sootheSound').onchange = () => { sootheSoundValue = $('sootheSound').value; post('/api/settings', { sootheSound: sootheSoundValue }); };
+  $('sootheMinPills').querySelectorAll('.pill').forEach(p => p.onclick = () => { pillSelect('sootheMinPills', 'v', p.dataset.v); post('/api/settings', { sootheMinutes: p.dataset.v }); });
+  $('graceVals').querySelectorAll('.pill').forEach(p => p.onclick = () => { pillSelect('graceVals', 'v', p.dataset.v); post('/api/settings', { sootheGrace: p.dataset.v }); });
+
+  // ---------- night light ----------
+  let light = { on: false, color: 'amber', level: 25, breathe: true }, lightTouched = 0, lightMinutes = 0, colorsDrawn = false;
+  function renderLight(nl) {
+    if (!nl) return;
+    if (!colorsDrawn && nl.colors) {
+      $('swatches').innerHTML = nl.colors.map(c => '<button class="sw" data-c="' + esc(c.id) + '" title="' + esc(c.id) + '" style="background:' + c.hex + '"></button>').join('');
+      $('swatches').querySelectorAll('.sw').forEach(b => b.onclick = () => { light.color = b.dataset.c; lightTouched = Date.now(); drawLight(); if (light.on) sendLight(true); });
+      colorsDrawn = true;
+      light.hexes = Object.fromEntries(nl.colors.map(c => [c.id, c.hex]));
+    }
+    if (Date.now() - lightTouched > 4000) { light.on = nl.on; light.color = nl.color; light.level = nl.level; light.breathe = nl.breathe; }
+    light.remaining = nl.remaining;
+    $('lightErr').hidden = !nl.error && nl.allowed;
+    $('lightErr').textContent = nl.error || (!nl.allowed ? '⚠️ On the camera phone, open BabyCam and tap “Allow night light to switch on by itself”, otherwise Android may block it.' : '');
+    drawLight();
+  }
+  function drawLight() {
+    const hex = (light.hexes || {})[light.color] || '#ff9a3c';
+    const b = $('lightBtn');
+    b.classList.toggle('on', !!light.on);
+    b.style.setProperty('--glow', hex);
+    b.textContent = light.on ? '💡 Night light is on' + (light.remaining > 0 ? ' · ' + Math.ceil(light.remaining / 60) + ' min left' : '') + ' (tap to turn off)' : '💡 Turn on the night light';
+    $('swatches').querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x.dataset.c === light.color));
+    if (document.activeElement !== $('lightLevel')) $('lightLevel').value = light.level;
+    $('lightVal').textContent = light.level + '%';
+    $('breatheOn').checked = !!light.breathe;
+  }
+  function sendLight(on, withTimer) {
+    const params = on ? { on: 1, color: light.color, level: light.level, breathe: light.breathe ? 1 : 0 } : { on: 0 };
+    if (on && withTimer) params.minutes = lightMinutes;
+    return post('/api/nightlight', params);
+  }
+  $('lightBtn').onclick = async () => {
+    light.on = !light.on; lightTouched = Date.now(); drawLight();
+    await sendLight(light.on, true);
+    toast(light.on ? '💡 Night light on' : 'Night light off');
+  };
+  let lightDebounce;
+  $('lightLevel').oninput = () => {
+    light.level = Number($('lightLevel').value); lightTouched = Date.now(); $('lightVal').textContent = light.level + '%';
+    clearTimeout(lightDebounce); lightDebounce = setTimeout(() => { if (light.on) sendLight(true); }, 250);
+  };
+  $('breatheOn').onchange = () => { light.breathe = $('breatheOn').checked; lightTouched = Date.now(); if (light.on) sendLight(true); };
+  $('lightMinPills').querySelectorAll('.pill').forEach(p => p.onclick = () => {
+    lightMinutes = Number(p.dataset.v); pillSelect('lightMinPills', 'v', p.dataset.v); lightTouched = Date.now();
+    if (light.on) sendLight(true, true);
+  });
+
+  // ---------- record your voice (WAV, 22 kHz mono, normalised) ----------
+  let rec = null, recChunks = [], recRate = 44100, recStart = 0, recTimer = null, recBlob = null;
+  if (!canTalk) { $('recArea').hidden = true; $('recNo').hidden = false; }
+  async function recStartFn() {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { toast('Microphone permission denied'); return; }
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    recChunks = []; recRate = ctx.sampleRate;
+    proc.onaudioprocess = e => { recChunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    src.connect(proc); proc.connect(ctx.destination);
+    rec = { stream, ctx, proc };
+    recStart = Date.now();
+    $('recBtn').classList.add('on'); $('recBtn').textContent = '⏹'; $('recHint').textContent = 'Recording… tap to stop';
+    $('recDone').hidden = true;
+    recTimer = setInterval(() => {
+      const t = Math.floor((Date.now() - recStart) / 1000);
+      $('recTime').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+      if (t >= 180) recStopFn();
+    }, 250);
+  }
+  function recStopFn() {
+    if (!rec) return;
+    clearInterval(recTimer);
+    rec.proc.disconnect(); rec.stream.getTracks().forEach(t => t.stop()); rec.ctx.close();
+    rec = null;
+    $('recBtn').classList.remove('on'); $('recBtn').textContent = '🎙️'; $('recHint').textContent = 'Listen back, give it a name and save';
+    recBlob = toWav(recChunks, recRate, 22050);
+    $('recPreview').src = URL.createObjectURL(recBlob);
+    $('recDone').hidden = false;
+  }
+  function toWav(chunks, inRate, outRate) {
+    const total = chunks.reduce((n, c) => n + c.length, 0);
+    const input = new Float32Array(total); let o = 0;
+    for (const c of chunks) { input.set(c, o); o += c.length; }
+    const ratio = inRate / outRate, n = Math.floor(total / ratio);
+    const out = new Float32Array(n); let peak = 0.0001;
+    for (let i = 0; i < n; i++) {
+      const a = Math.floor(i * ratio), b = Math.min(total, Math.floor((i + 1) * ratio));
+      let sum = 0; for (let j = a; j < b; j++) sum += input[j];
+      out[i] = sum / Math.max(1, b - a);
+      peak = Math.max(peak, Math.abs(out[i]));
+    }
+    const gain = Math.min(8, 0.9 / peak); // normalise quiet recordings
+    const buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf);
+    const str = (off, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(off + i, t.charCodeAt(i)); };
+    str(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, outRate, true); dv.setUint32(28, outRate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+    str(36, 'data'); dv.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) { const v = clamp(out[i] * gain, -1, 1); dv.setInt16(44 + i * 2, v < 0 ? v * 32768 : v * 32767, true); }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+  $('recBtn').onclick = () => { if (rec) recStopFn(); else recStartFn(); };
+  $('recRedo').onclick = () => { $('recDone').hidden = true; $('recTime').textContent = '0:00'; recStartFn(); };
+  $('recSave').onclick = () => {
+    if (!recBlob) return;
+    const label = ($('recName').value.trim() || 'My voice ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
+      .replace(/[^A-Za-z0-9 ()\-]/g, '').replace(/ +/g, '_').slice(0, 40) || 'My_voice';
+    const x = new XMLHttpRequest();
+    x.open('POST', url('/api/sounds/upload', { name: 'voice_' + label + '.wav' }));
+    x.onload = () => {
+      if (x.status === 200) { toast('🎙️ Saved on the camera phone'); $('recDone').hidden = true; $('recName').value = ''; $('recTime').textContent = '0:00'; $('recHint').textContent = 'Tap to start recording (up to 3 minutes)'; loadSounds(); }
+      else toast('Saving failed');
+    };
+    x.onerror = () => toast('Camera not reachable');
+    x.send(recBlob);
+  };
 
   // ---------- cot area (region of interest) ----------
   // The ROI is stored in the camera's own (unrotated) image coordinates, 0..1.

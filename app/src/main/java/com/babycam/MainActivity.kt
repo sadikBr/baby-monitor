@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var topicEdit: EditText
     private lateinit var alertsBox: CheckBox
     private lateinit var batteryBtn: Button
+    private lateinit var overlayBtn: Button
     private val handler = Handler(Looper.getMainLooper())
     private val refresher = object : Runnable {
         override fun run() { refresh(); handler.postDelayed(this, 2000) }
@@ -146,6 +147,14 @@ class MainActivity : Activity() {
                 "• You can switch the screen off: the camera keeps working", 14f, color = 0xFFB4AEDB.toInt())
         }
 
+        card("💡 Night light") {
+            text("Your phone can turn this phone's screen into a soft coloured night light. Android needs one permission so it can switch on by itself:", 14f, color = 0xFFB4AEDB.toInt())
+            overlayBtn = button("Allow night light to switch on by itself", primary = true) {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }
+            button("Try the night light here") { NightLight.turnOn(this, null, null, null, 1) }
+        }
+
         card("👀 Parent mode") {
             text("Want to use this phone to watch another BabyCam?", 14f, color = 0xFFB4AEDB.toInt())
             button("Open BabyCam Viewer") { startActivity(Intent(this, ParentActivity::class.java)) }
@@ -190,6 +199,8 @@ class MainActivity : Activity() {
         pinText.text = "PIN: ${Prefs.pin}"
         val pm = getSystemService(PowerManager::class.java)
         batteryBtn.visibility = if (pm.isIgnoringBatteryOptimizations(packageName)) View.GONE else View.VISIBLE
+        overlayBtn.text = if (NightLight.canStartFromBackground(this)) "✅  Night light can switch on by itself" else "Allow night light to switch on by itself"
+        overlayBtn.isEnabled = !NightLight.canStartFromBackground(this)
     }
 
     private fun copyLink() {

@@ -15,7 +15,12 @@ import kotlin.math.roundToInt
 
 /** Plays built-in calming sounds or uploaded music on the camera phone's speaker. */
 class SoundPlayer(ctx: Context, private val onChange: () -> Unit) {
-    companion object { private const val RATE = 22050 }
+    companion object {
+        private const val RATE = 22050
+        /** Recordings of the parent's voice are saved as "voice_<label>.wav". */
+        fun isVoice(fileName: String) = fileName.startsWith("voice_")
+        fun displayName(fileName: String) = fileName.substringBeforeLast('.').removePrefix("voice_").replace('_', ' ')
+    }
 
     private val am = ctx.getSystemService(AudioManager::class.java)
     val dir = File(ctx.filesDir, "sounds").apply { mkdirs() }
@@ -23,6 +28,7 @@ class SoundPlayer(ctx: Context, private val onChange: () -> Unit) {
     @Volatile var currentId: String? = null; private set
     @Volatile var currentName: String? = null; private set
     private var startedAt = 0L
+    private var fadeIn = true
     private var stopAt = 0L
     @Volatile private var ducked = false
     @Volatile private var envelope = 0f
@@ -40,7 +46,7 @@ class SoundPlayer(ctx: Context, private val onChange: () -> Unit) {
     fun files(): List<File> = dir.listFiles()?.filter { it.isFile }?.sortedBy { it.name.lowercase() } ?: emptyList()
 
     @Synchronized
-    fun play(id: String, minutes: Int): Boolean {
+    fun play(id: String, minutes: Int, loop: Boolean = true): Boolean {
         stopInternal()
         val now = SystemClock.elapsedRealtime()
         if (id.startsWith("file:")) {
@@ -52,12 +58,13 @@ class SoundPlayer(ctx: Context, private val onChange: () -> Unit) {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                 mp.setDataSource(f.absolutePath)
-                mp.isLooping = true
+                mp.isLooping = loop
+                if (!loop) mp.setOnCompletionListener { stop() }
                 mp.prepare()
                 mp.setVolume(0f, 0f)
                 mp.start()
                 media = mp
-                currentName = f.nameWithoutExtension
+                currentName = displayName(f.name)
             } catch (e: Exception) {
                 Log.w("BabyCam", "play file", e)
                 media?.release(); media = null
@@ -70,6 +77,7 @@ class SoundPlayer(ctx: Context, private val onChange: () -> Unit) {
         }
         currentId = id
         startedAt = now
+        fadeIn = !isVoice(id.removePrefix("file:"))
         stopAt = if (minutes > 0) now + minutes * 60_000L else 0L
         onChange()
         return true
@@ -115,7 +123,7 @@ class SoundPlayer(ctx: Context, private val onChange: () -> Unit) {
         val now = SystemClock.elapsedRealtime()
         var env = 1f
         val elapsed = now - startedAt
-        if (elapsed < 3000) env *= elapsed / 3000f
+        if (fadeIn && elapsed < 3000) env *= elapsed / 3000f
         if (stopAt > 0) {
             val left = stopAt - now
             if (left <= 0) { stopInternal(); onChange(); return }

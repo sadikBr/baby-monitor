@@ -95,6 +95,25 @@ object Prefs {
         get() = sp.getBoolean("autoNight", true)
         set(v) = sp.edit().putBoolean("autoNight", v).apply()
 
+    /** Start a calming sound automatically when the baby fusses or cries. */
+    var autoSoothe: Boolean
+        get() = sp.getBoolean("autoSoothe", false)
+        set(v) = sp.edit().putBoolean("autoSoothe", v).apply()
+
+    /** What auto-soothe plays: a built-in id ("white") or "file:<name>". */
+    var sootheSound: String
+        get() = str("sootheSound", "white")
+        set(v) = putStr("sootheSound", v)
+
+    var sootheMinutes: Int
+        get() = sp.getInt("sootheMinutes", 15)
+        set(v) = sp.edit().putInt("sootheMinutes", v.coerceIn(1, 120)).apply()
+
+    /** While auto-soothing, wait this many minutes of crying before alerting the parent (0 = alert right away). */
+    var sootheGraceMin: Int
+        get() = sp.getInt("sootheGrace", 2)
+        set(v) = sp.edit().putInt("sootheGrace", v.coerceIn(0, 30)).apply()
+
     var volume: Int
         get() = sp.getInt("volume", 50)
         set(v) = sp.edit().putInt("volume", v.coerceIn(0, 100)).apply()
