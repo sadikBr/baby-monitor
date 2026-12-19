@@ -9,6 +9,7 @@ import android.util.Log
 import android.util.Size
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -50,6 +51,11 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
     @Volatile var torch = false; private set
     @Volatile var hasTorch = false; private set
     @Volatile var error: String? = null; private set
+    @Volatile var received = 0L; private set   // frames delivered by the camera
+    @Volatile var encoded = 0L; private set    // frames turned into JPEGs
+    @Volatile var lastFrameAt = 0L; private set
+    @Volatile var size = ""; private set
+    @Volatile var stateText = "starting"; private set
 
     private val nightLut = ByteArray(256) { i ->
         (255.0 * (i / 255.0).pow(0.5) * 1.05).toInt().coerceIn(0, 255).toByte()
@@ -91,13 +97,25 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
                 .build()
             analysis.setAnalyzer(exec) { img -> process(img) }
             val selector = if (Prefs.frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+            if (!p.hasCamera(selector)) { error = "This phone has no ${if (Prefs.frontCamera) "front" else "back"} camera"; return }
             val cam = p.bindToLifecycle(owner, selector, analysis)
             camera = cam
+            cam.cameraInfo.cameraState.removeObservers(owner)
+            cam.cameraInfo.cameraState.observe(owner) { st ->
+                stateText = st.type.name.lowercase()
+                val e = st.error
+                error = if (e == null) null else when (e.code) {
+                    CameraState.ERROR_CAMERA_DISABLED -> "Camera is disabled on the camera phone. Turn on Settings → Privacy → Camera access."
+                    CameraState.ERROR_CAMERA_IN_USE, CameraState.ERROR_MAX_CAMERAS_IN_USE -> "Another app is using the camera. Close it on the camera phone."
+                    CameraState.ERROR_DO_NOT_DISTURB_MODE_ENABLED -> "Do Not Disturb is blocking the camera."
+                    CameraState.ERROR_CAMERA_FATAL_ERROR, CameraState.ERROR_OTHER_RECOVERABLE_ERROR -> "Camera stopped unexpectedly (code ${e.code}). Restart BabyCam on the camera phone."
+                    else -> "Camera problem (code ${e.code})"
+                }
+            }
             hasTorch = cam.cameraInfo.hasFlashUnit()
             if (!hasTorch) torch = false
             cam.cameraControl.enableTorch(torch)
             applyExposure()
-            error = null
         } catch (e: Exception) {
             Log.e("BabyCam", "bind failed", e)
             error = "Camera error: ${e.message}"
@@ -126,6 +144,7 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
 
     private fun process(img: ImageProxy) {
         try {
+            received++
             val now = SystemClock.elapsedRealtime()
             val wanted = viewers.get() > 0 || snapshotWaiters.get() > 0
             if (!wanted || now - lastEncode < 1000L / q.fps) return
@@ -136,6 +155,9 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
             val yuv = YuvImage(nv21, ImageFormat.NV21, img.width, img.height, null)
             val bos = ByteArrayOutputStream(64 * 1024)
             yuv.compressToJpeg(Rect(0, 0, img.width, img.height), q.jpeg, bos)
+            encoded++
+            lastFrameAt = System.currentTimeMillis()
+            size = "${img.width}x${img.height}"
             synchronized(lock) {
                 latest = bos.toByteArray()
                 frameId++
