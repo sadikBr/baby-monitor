@@ -6,7 +6,9 @@ privately, with no cloud and no subscription.
 - 📹 Live video (with night boost + flashlight) and 🔈 live sound
 - 🎙️ Hold-to-talk through the camera phone's speaker
 - 🎶 Calming sounds (white/pink/brown noise, ocean, rain, heartbeat, lullabies) + your own music, with a sleep timer
-- 👶 Cry/noise alerts on your phone (via the free **ntfy** app), plus "phone unplugged", "low battery" and "too hot" warnings
+- 😭 **Smart crying detection** with an on-phone AI sound model (YAMNet): tells crying apart from babbling, laughing, talking, music and white noise
+- 😴 **Sleep tracking**: asleep / drifting off / awake & quiet / awake & moving, from movement in the cot area plus eye detection (ML Kit), with a 12-hour sleep timeline
+- 🔔 Alerts on your phone (via the free **ntfy** app) for crying, waking up, "phone unplugged", "low battery" and "too hot"
 - 🔒 8-digit PIN; reachable from outside your home only through your private Tailscale network
 
 ## How it works
@@ -74,6 +76,24 @@ button to talk, and use **Night** in a dark room (a dim night light helps a lot:
 
 Adjust **Sensitivity** in the viewer if you get too many or too few alerts. Steady sounds such
 as a fan or the white noise BabyCam plays are learned as background and don't trigger alerts.
+
+## How crying and sleep are detected
+
+Everything runs on the camera phone; no audio or video leaves your home.
+
+- **Sound:** twice a second, the last second of audio goes through Google's YAMNet model
+  (bundled in the app, Apache-2.0), which recognises 521 kinds of sound, including
+  *Baby cry*, *Whimper*, *Babbling*, *Baby laughter*, *Speech* and *Music*. Crying = cry sounds
+  in at least 3 of the last 6 checks. "Cry sensitivity" changes how sure the model must be.
+- **Movement:** the cot area (draw it in **Sleep → Draw cot area**) is compared frame to frame,
+  ignoring sensor noise and overall brightness changes.
+- **Eyes:** when a face is visible, ML Kit estimates whether the eyes are open. This needs some
+  light; in a pitch-dark room it reports "Face not visible".
+- **Sleep:** like a sleep tracker, the baby counts as asleep after a few minutes (3, 5 or 10, your
+  choice) without real movement, baby sounds or open eyes. Short twitches don't count as waking.
+  "Woke up" means awake for at least 30 s after being asleep.
+
+This is best-effort and not a medical device: always use your own judgement.
 
 ## Privacy & security notes
 

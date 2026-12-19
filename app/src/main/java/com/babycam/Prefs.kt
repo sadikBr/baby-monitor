@@ -68,6 +68,28 @@ object Prefs {
         get() = sp.getBoolean("night", false)
         set(v) = sp.edit().putBoolean("night", v).apply()
 
+    /** Cot area for movement / face detection, normalised to the camera image: x0,y0,x1,y1 */
+    var roi: FloatArray
+        get() = try {
+            val v = str("roi", "0,0,1,1").split(',').map { it.toFloat() }
+            if (v.size == 4 && v[2] > v[0] && v[3] > v[1]) v.toFloatArray() else floatArrayOf(0f, 0f, 1f, 1f)
+        } catch (e: Exception) { floatArrayOf(0f, 0f, 1f, 1f) }
+        set(v) = putStr("roi", v.joinToString(",") { "%.4f".format(java.util.Locale.US, it.coerceIn(0f, 1f)) })
+
+    /** Minutes of calm (no real movement, no baby sounds, eyes not open) before we call it sleep. */
+    var sleepAfterMin: Int
+        get() = sp.getInt("sleepAfter", 5)
+        set(v) = sp.edit().putInt("sleepAfter", v.coerceIn(1, 30)).apply()
+
+    var wakeAlerts: Boolean
+        get() = sp.getBoolean("wakeAlerts", true)
+        set(v) = sp.edit().putBoolean("wakeAlerts", v).apply()
+
+    /** Also alert on any loud noise, not only on recognised crying. */
+    var noiseAlerts: Boolean
+        get() = sp.getBoolean("noiseAlerts", false)
+        set(v) = sp.edit().putBoolean("noiseAlerts", v).apply()
+
     var volume: Int
         get() = sp.getInt("volume", 50)
         set(v) = sp.edit().putInt("volume", v.coerceIn(0, 100)).apply()

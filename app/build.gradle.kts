@@ -15,7 +15,10 @@ android {
         targetSdk = 34
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
+
+    androidResources { noCompress += "tflite" }
 
     // Personal signing key committed on purpose so every GitHub build can be
     // installed over the previous one without losing settings. Keep the repo private.
@@ -55,4 +58,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.webkit:webkit:1.11.0")
+    // On-device AI: YAMNet sound recognition and ML Kit face/eye detection (no internet needed)
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
+    implementation("com.google.mlkit:face-detection:16.1.7")
 }

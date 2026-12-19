@@ -20,7 +20,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
 import kotlin.math.pow
 
 /** Grabs camera frames with CameraX and turns them into JPEGs for the MJPEG stream. */
@@ -56,6 +60,25 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
     @Volatile var lastFrameAt = 0L; private set
     @Volatile var size = ""; private set
     @Volatile var stateText = "starting"; private set
+
+    /** Movement in the cot area: fraction of it that changed (0..1), about 5 times a second. */
+    var onMotion: ((Long, Double) -> Unit)? = null
+    /** Face check about every 1.5 s: (time, face found, eyes-open probability or null). */
+    var onFace: ((Long, Boolean, Float?) -> Unit)? = null
+    private var prevGrid: FloatArray? = null
+    private var lastMotion = 0L
+    private var lastFace = 0L
+    @Volatile private var roiChanged = false
+    private val faceBusy = AtomicBoolean(false)
+    private val faceDetector by lazy {
+        FaceDetection.getClient(FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+            .setMinFaceSize(0.1f)
+            .build())
+    }
+
+    fun roiUpdated() { roiChanged = true }
 
     private val nightLut = ByteArray(256) { i ->
         (255.0 * (i / 255.0).pow(0.5) * 1.05).toInt().coerceIn(0, 255).toByte()
@@ -146,12 +169,20 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
         try {
             received++
             val now = SystemClock.elapsedRealtime()
-            val wanted = viewers.get() > 0 || snapshotWaiters.get() > 0
-            if (!wanted || now - lastEncode < 1000L / q.fps) return
-            lastEncode = now
+            val wall = System.currentTimeMillis()
             rotation = img.imageInfo.rotationDegrees
+            if (now - lastMotion >= 200) {
+                lastMotion = now
+                try { onMotion?.invoke(wall, motion(img)) } catch (e: Exception) { Log.w("BabyCam", "motion", e) }
+            }
+            val wantFace = onFace != null && now - lastFace >= 1500 && !faceBusy.get()
+            val wanted = (viewers.get() > 0 || snapshotWaiters.get() > 0) && now - lastEncode >= 1000L / q.fps
+            if (!wanted && !wantFace) return
             val night = Prefs.night
             val nv21 = toNv21(img, if (night) nightLut else null, night)
+            if (wantFace) { lastFace = now; detectFace(nv21, img.width, img.height, rotation, wall) }
+            if (!wanted) return
+            lastEncode = now
             val yuv = YuvImage(nv21, ImageFormat.NV21, img.width, img.height, null)
             val bos = ByteArrayOutputStream(64 * 1024)
             yuv.compressToJpeg(Rect(0, 0, img.width, img.height), q.jpeg, bos)
@@ -169,6 +200,77 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
             img.close()
         }
     }
+
+    /** Compares a 64x48 grid of the cot area with the previous one. Ignores overall brightness changes and sensor noise. */
+    private fun motion(img: ImageProxy): Double {
+        val gw = 64; val gh = 48
+        val r = Prefs.roi
+        val w = img.width; val h = img.height
+        val x0 = (r[0] * w).toInt().coerceIn(0, w - 2)
+        val y0 = (r[1] * h).toInt().coerceIn(0, h - 2)
+        val x1 = (r[2] * w).toInt().coerceIn(x0 + 2, w)
+        val y1 = (r[3] * h).toInt().coerceIn(y0 + 2, h)
+        val p = img.planes[0]
+        val buf = p.buffer; val rs = p.rowStride; val ps = p.pixelStride
+        val grid = FloatArray(gw * gh)
+        for (gy in 0 until gh) {
+            val py = (y0 + (gy + 0.5f) * (y1 - y0) / gh).toInt().coerceIn(0, h - 2)
+            for (gx in 0 until gw) {
+                val px = (x0 + (gx + 0.5f) * (x1 - x0) / gw).toInt().coerceIn(0, w - 2)
+                val a = buf.get(py * rs + px * ps).toInt() and 0xff
+                val b = buf.get(py * rs + (px + 1) * ps).toInt() and 0xff
+                val c = buf.get((py + 1) * rs + px * ps).toInt() and 0xff
+                val d = buf.get((py + 1) * rs + (px + 1) * ps).toInt() and 0xff
+                grid[gy * gw + gx] = (a + b + c + d) / 4f
+            }
+        }
+        val prev = prevGrid
+        prevGrid = grid
+        if (prev == null || roiChanged) { roiChanged = false; return 0.0 }
+        val n = grid.size
+        var mean = 0f
+        for (i in 0 until n) mean += grid[i] - prev[i]
+        mean /= n
+        val dev = FloatArray(n) { kotlin.math.abs(grid[it] - prev[it] - mean) }
+        val sorted = dev.copyOf().apply { sort() }
+        val thr = maxOf(10f, sorted[n / 2] * 3f + 4f)
+        return dev.count { it > thr }.toDouble() / n
+    }
+
+    private fun detectFace(nv21: ByteArray, w: Int, h: Int, rot: Int, t: Long) {
+        val r = Prefs.roi
+        var cx0 = (r[0] * w).toInt() and 1.inv()
+        var cy0 = (r[1] * h).toInt() and 1.inv()
+        var cx1 = (r[2] * w).toInt() and 1.inv()
+        var cy1 = (r[3] * h).toInt() and 1.inv()
+        if (cx1 - cx0 < 96 || cy1 - cy0 < 96) { cx0 = 0; cy0 = 0; cx1 = w and 1.inv(); cy1 = h and 1.inv() }
+        val cw = cx1 - cx0; val ch = cy1 - cy0
+        val data = if (cw == w && ch == h) nv21 else cropNv21(nv21, w, h, cx0, cy0, cw, ch)
+        faceBusy.set(true)
+        try {
+            val image = InputImage.fromByteArray(data, cw, ch, rot, InputImage.IMAGE_FORMAT_NV21)
+            faceDetector.process(image)
+                .addOnSuccessListener { faces ->
+                    val f = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
+                    val probs = listOfNotNull(f?.leftEyeOpenProbability, f?.rightEyeOpenProbability)
+                    onFace?.invoke(t, f != null, if (probs.isEmpty()) null else probs.average().toFloat())
+                }
+                .addOnCompleteListener { faceBusy.set(false) }
+        } catch (e: Exception) {
+            faceBusy.set(false)
+            Log.w("BabyCam", "face", e)
+        }
+    }
+
+    private fun cropNv21(src: ByteArray, w: Int, h: Int, x0: Int, y0: Int, cw: Int, ch: Int): ByteArray {
+        val out = ByteArray(cw * ch * 3 / 2)
+        for (row in 0 until ch) System.arraycopy(src, (y0 + row) * w + x0, out, row * cw, cw)
+        val uvSrc = w * h; val uvDst = cw * ch
+        for (row in 0 until ch / 2) System.arraycopy(src, uvSrc + (y0 / 2 + row) * w + x0, out, uvDst + row * cw, cw)
+        return out
+    }
+
+    fun closeDetector() { try { faceDetector.close() } catch (_: Exception) {} }
 
     /** Waits for a frame newer than [lastId]. Returns (id, jpeg) or null on timeout. */
     fun awaitFrame(lastId: Long, timeoutMs: Long): Pair<Long, ByteArray>? = synchronized(lock) {
