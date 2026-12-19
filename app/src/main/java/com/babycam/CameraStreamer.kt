@@ -66,7 +66,6 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
     /** Face check about every 1.5 s: (time, face found, eyes-open probability or null). */
     var onFace: ((Long, Boolean, Float?) -> Unit)? = null
     private var prevGrid: FloatArray? = null
-    private var lastMotion = 0L
     private var lastFace = 0L
     @Volatile private var roiChanged = false
     private val faceBusy = AtomicBoolean(false)
@@ -171,10 +170,7 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
             val now = SystemClock.elapsedRealtime()
             val wall = System.currentTimeMillis()
             rotation = img.imageInfo.rotationDegrees
-            if (now - lastMotion >= 200) {
-                lastMotion = now
-                try { onMotion?.invoke(wall, motion(img)) } catch (e: Exception) { Log.w("BabyCam", "motion", e) }
-            }
+            try { motion(img, now)?.let { onMotion?.invoke(wall, it) } } catch (e: Exception) { Log.w("BabyCam", "motion", e) }
             val wantFace = onFace != null && now - lastFace >= 1500 && !faceBusy.get()
             val wanted = (viewers.get() > 0 || snapshotWaiters.get() > 0) && now - lastEncode >= 1000L / q.fps
             if (!wanted && !wantFace) return
@@ -201,8 +197,40 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
         }
     }
 
-    /** Compares a 64x48 grid of the cot area with the previous one. Ignores overall brightness changes and sensor noise. */
-    private fun motion(img: ImageProxy): Double {
+    // Every frame is added to a 1-second average; we compare each second's average with the one
+    // before. Averaging ~30 frames cancels light flicker, sensor noise and autofocus jitter.
+    private var sumGrid: FloatArray? = null
+    private var sumCount = 0
+    private var windowStart = 0L
+
+    /** Returns the moved fraction of the cot area once per second, otherwise null. */
+    private fun motion(img: ImageProxy, now: Long): Double? {
+        val g = sampleGrid(img)
+        val sum = sumGrid?.takeIf { it.size == g.size } ?: FloatArray(g.size).also { sumGrid = it; sumCount = 0; windowStart = now }
+        for (i in g.indices) sum[i] += g[i]
+        sumCount++
+        if (now - windowStart < 1000) return null
+        val avg = FloatArray(sum.size) { sum[it] / sumCount }
+        java.util.Arrays.fill(sum, 0f); sumCount = 0; windowStart = now
+        return compare(avg)
+    }
+
+    /** Compares this second's 64x48 average grid with the previous one, ignoring overall brightness changes. */
+    private fun compare(grid: FloatArray): Double {
+        val prev = prevGrid
+        prevGrid = grid
+        if (prev == null || roiChanged) { roiChanged = false; return 0.0 }
+        val n = grid.size
+        var mean = 0f
+        for (i in 0 until n) mean += grid[i] - prev[i]
+        mean /= n
+        val dev = FloatArray(n) { kotlin.math.abs(grid[it] - prev[it] - mean) }
+        val sorted = dev.copyOf().apply { sort() }
+        val thr = maxOf(8f, sorted[n / 2] * 3f + 3f)
+        return dev.count { it > thr }.toDouble() / n
+    }
+
+    private fun sampleGrid(img: ImageProxy): FloatArray {
         val gw = 64; val gh = 48
         val r = Prefs.roi
         val w = img.width; val h = img.height
@@ -224,17 +252,7 @@ class CameraStreamer(private val ctx: Context, private val owner: LifecycleOwner
                 grid[gy * gw + gx] = (a + b + c + d) / 4f
             }
         }
-        val prev = prevGrid
-        prevGrid = grid
-        if (prev == null || roiChanged) { roiChanged = false; return 0.0 }
-        val n = grid.size
-        var mean = 0f
-        for (i in 0 until n) mean += grid[i] - prev[i]
-        mean /= n
-        val dev = FloatArray(n) { kotlin.math.abs(grid[it] - prev[it] - mean) }
-        val sorted = dev.copyOf().apply { sort() }
-        val thr = maxOf(10f, sorted[n / 2] * 3f + 4f)
-        return dev.count { it > thr }.toDouble() / n
+        return grid
     }
 
     private fun detectFace(nv21: ByteArray, w: Int, h: Int, rot: Int, t: Long) {

@@ -239,6 +239,10 @@
       <div class="sig"><span>🏃</span><small>Movement</small><b id="sigMotion">—</b></div>
       <div class="sig"><span>👁️</span><small>Eyes</small><b id="sigEyes">—</b></div>
     </div>
+    <div class="row" id="roiNudge" hidden style="background:#ffe08a22;border:1px solid #ffe08a55;border-radius:16px;padding:10px 12px">
+      <span style="flex:1;font-size:13px">💡 For better accuracy, draw a box around the cot so the rest of the room is ignored.</span>
+      <button class="btn primary" id="roiBtn2">✏️ Draw</button>
+    </div>
     <p class="hint" id="smartHint" hidden>Smart crying detection isn't available on this phone, so alerts use loudness.</p>
   </div>
   <div class="card">
@@ -926,6 +930,8 @@
     const hm = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     $('tlStart').textContent = hm(t0); $('tlMid').textContent = hm(t1);
     if (!editingRoi && s.cam && s.cam.roi) { roi = s.cam.roi; drawRoi(); }
+    const fullRoi = roi[0] <= 0.001 && roi[1] <= 0.001 && roi[2] >= 0.999 && roi[3] >= 0.999;
+    $('roiNudge').hidden = !fullRoi || editingRoi;
   }
   $('sleepPills').querySelectorAll('.pill').forEach(p => p.onclick = () => {
     pillSelect('sleepPills', 'm', p.dataset.m); post('/api/settings', { sleepAfter: p.dataset.m });
@@ -976,6 +982,7 @@
     drawRoi();
   }
   $('roiBtn').onclick = () => setEditing(true);
+  $('roiBtn2').onclick = () => setEditing(true);
   $('roiDone').onclick = e => { e.stopPropagation(); setEditing(false); };
   $('roiReset').onclick = async e => {
     e.stopPropagation(); roi = [0, 0, 1, 1];

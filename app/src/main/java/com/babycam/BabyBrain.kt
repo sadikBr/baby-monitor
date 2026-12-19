@@ -159,8 +159,10 @@ class BabyBrain(ctx: Context, private val classifier: SoundClassifier?) {
         val bigMove = cam && movingSeconds(now, 20) >= 3
         val (open, closed) = eyeCounts(now)
         val eyesOpen = open >= 2 && open > closed
+        val eyesClosed = closed >= 2 && closed > open
 
-        if (crying || fussing || happy || bigMove || eyesOpen) lastActivity = now
+        // Eyes beat movement: with her face visible and eyes closed, moving is "moving in her sleep".
+        if (crying || fussing || happy || eyesOpen || (bigMove && !eyesClosed)) lastActivity = now
         val calmFor = now - lastActivity
 
         val next = when {
@@ -168,8 +170,9 @@ class BabyBrain(ctx: Context, private val classifier: SoundClassifier?) {
             fussing -> State.FUSSING
             happy -> State.HAPPY
             !cam -> State.UNKNOWN
+            eyesOpen -> if (active) State.AWAKE_ACTIVE else State.AWAKE_QUIET
+            eyesClosed -> if (calmFor >= Prefs.sleepAfterMin * 60_000L) State.ASLEEP else State.SETTLING
             active -> State.AWAKE_ACTIVE
-            eyesOpen -> State.AWAKE_QUIET
             now - startedAt < 60_000 && calmFor < 60_000 -> State.UNKNOWN
             calmFor >= Prefs.sleepAfterMin * 60_000L -> State.ASLEEP
             state == State.AWAKE_QUIET && calmFor < 60_000 -> State.AWAKE_QUIET
